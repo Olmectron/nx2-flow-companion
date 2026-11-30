@@ -31,7 +31,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: windows-latest
+          # (Visual Studio 2022: Flutter 3.32 knows no later one)
+          - os: windows-2022
             target: windows
           - os: macos-latest
             target: macos
