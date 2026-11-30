@@ -52,7 +52,8 @@ jobs:
       - name: Version
         id: v
         shell: bash
-        run: echo "version=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "version=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')" >> "$GITHUB_OUTPUT"
       - run: flutter pub get
       - run: flutter build ${{ matrix.target }} --release
 
