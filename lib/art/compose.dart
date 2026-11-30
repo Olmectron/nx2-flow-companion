@@ -157,3 +157,10 @@ Future<Uint8List> asJpeg(Uint8List src, {int maxWidth = 2048}) => Isolate.run(()
   final s = i.width > maxWidth ? img.copyResize(i, width: maxWidth, interpolation: img.Interpolation.average) : i;
   return img.encodeJpg(flatten(s, img.ColorRgb8(0, 0, 0)), quality: 90);
 });
+
+/// A folder's picture: a square PNG, 256 across (the menu takes no other shape).
+Future<Uint8List> makeSquarePng(Uint8List src) => Isolate.run(() {
+  final i = _decode(src);
+  if (i == null) throw ArgumentError('not a picture this reads');
+  return img.encodePng(coverCrop(i.convert(numChannels: 4), 256, 256));
+});

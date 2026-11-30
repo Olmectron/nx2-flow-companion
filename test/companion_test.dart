@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -17,6 +18,7 @@ import 'package:nx2_flow_companion/model/config.dart';
 import 'package:nx2_flow_companion/model/library.dart';
 import 'package:nx2_flow_companion/model/styles.dart';
 import 'package:nx2_flow_companion/sgdb/sgdb.dart';
+import 'package:nx2_flow_companion/sound/wav.dart';
 import 'package:nx2_flow_companion/transfer/queue.dart';
 import 'package:nx2_flow_companion/transfer/style_package.dart';
 
@@ -273,5 +275,89 @@ void main() {
     expect(await state.applyArt(noId, c2, want), ['background']);
     await q.sendAll();
     expect(Directory('$card/nx2-flow/backgrounds/Card Dump').existsSync(), isTrue);
+  });
+
+  Uint8List pcmWav(int rate, int channels, int seconds) {
+    final frames = rate * seconds;
+    final data = ByteData(frames * channels * 2);
+    for (var f = 0; f < frames; f++) {
+      for (var c = 0; c < channels; c++) {
+        data.setInt16((f * channels + c) * 2, (sin(2 * pi * (440 + 220 * c) * f / rate) * 12000).round(), Endian.little);
+      }
+    }
+    final b = BytesBuilder();
+    final h = ByteData(44);
+    for (final (at, t) in [(0, 'RIFF'), (8, 'WAVE'), (12, 'fmt '), (36, 'data')]) {
+      for (var i = 0; i < 4; i++) {
+        h.setUint8(at + i, t.codeUnitAt(i));
+      }
+    }
+    h.setUint32(4, 36 + data.lengthInBytes, Endian.little);
+    h.setUint32(16, 16, Endian.little);
+    h.setUint16(20, 1, Endian.little);
+    h.setUint16(22, channels, Endian.little);
+    h.setUint32(24, rate, Endian.little);
+    h.setUint32(28, rate * channels * 2, Endian.little);
+    h.setUint16(32, channels * 2, Endian.little);
+    h.setUint16(34, 16, Endian.little);
+    h.setUint32(40, data.lengthInBytes, Endian.little);
+    b.add(h.buffer.asUint8List());
+    b.add(data.buffer.asUint8List());
+    return b.toBytes();
+  }
+
+  test('sounds are made IMA ADPCM, a quarter of the size, and sound the same', () {
+    final wav = pcmWav(44100, 2, 2);
+    final src = decodeWav(wav);
+    final p48 = resample(src, 48000);
+    expect(p48.frames, 96000);
+    final adpcm = encodeImaAdpcm(p48);
+    final info = wavInfo(adpcm);
+    expect(info.isAdpcm, isTrue);
+    expect([info.channels, info.rate], [2, 48000]);
+    expect(adpcm.length, lessThan(wav.length * 48000 ~/ 44100 ~/ 3.5));
+    final back = decodeImaAdpcm(adpcm);
+    expect(back.frames, greaterThanOrEqualTo(96000));
+    double signal = 0, noise = 0;
+    for (var i = 0; i < p48.samples.length; i++) {
+      signal += p48.samples[i] * p48.samples[i].toDouble();
+      final d = (p48.samples[i] - back.samples[i]).toDouble();
+      noise += d * d;
+    }
+    expect(10 * log(signal / noise) / ln10, greaterThan(20)); // dB
+  });
+
+  test('folder pictures are named as the menu looks for them, and a PNG replaces a JPEG', () async {
+    expect(folderPicturePath('A/B: "C"?'), '/nx2-flow/folders/A_B_ _C__');
+    expect(folderPicturePath(r'x\y*z<>|'), '/nx2-flow/folders/x_y_z___');
+    final fs = LocalCardFs(card);
+    final q = TransferQueue(Directory('${tmp.path}/out'));
+    final state = AppState(Prefs(), q)..fs = fs;
+    q.fs = fs;
+    File('$card/nx2-flow/folders/Faves.jpg')
+      ..parent.createSync(recursive: true)
+      ..writeAsBytesSync([1, 2, 3]);
+    await state.setFolderPicture('Faves', png(300, 200, 9, 9, 9));
+    final made = img.decodePng(File('$card/nx2-flow/folders/Faves.png').readAsBytesSync())!;
+    expect([made.width, made.height], [256, 256]);
+    expect(File('$card/nx2-flow/folders/Faves.jpg').existsSync(), isFalse);
+    expect(await state.folderPicture('Faves'), isNotNull);
+  });
+
+  test('a style\'s sounds are compressed on install, and the new built-in style is known', () async {
+    final a = Archive()
+      ..addFile(ArchiveFile.bytes('style.json', utf8.encode('{"name":"Loud","sounds":{"move":"m.wav"},"music":"music.wav"}')))
+      ..addFile(ArchiveFile.bytes('layout.js', utf8.encode('function layout(c){return [];}')))
+      ..addFile(ArchiveFile.bytes('m.wav', pcmWav(48000, 1, 1)))
+      ..addFile(ArchiveFile.bytes('music.wav', pcmWav(22050, 2, 3)));
+    final zip = File('${tmp.path}/loud.zip')..writeAsBytesSync(ZipEncoder().encode(a));
+    final pkg = await readStyleZip(zip.path);
+    expect(soundsToCompress(pkg).toSet(), {'m.wav', 'music.wav'});
+    final saved = await compressSounds(pkg, to48k: true);
+    expect(saved, greaterThan(0));
+    expect(soundsToCompress(pkg), isEmpty);
+    expect(wavInfo(pkg.files['music.wav']!).rate, 48000);
+    final builtins = await loadBuiltins();
+    expect(builtins.any((b) => b.id == 'boxes'), isTrue);
   });
 }

@@ -46,6 +46,8 @@ class StyleInfo {
     this.problem,
     this.preview,
     this.files = const [],
+    this.sounds = false,
+    this.music = false,
   });
 
   final String id;
@@ -58,6 +60,8 @@ class StyleInfo {
   final String? problem; // Why the menu can't use it.
   final String? preview; // A picture of it (a path of the card), when it has one.
   final List<String> files;
+  final bool sounds; // style.json's "sounds": WAV files for the menu's moves
+  final bool music; // style.json's "music"
 }
 
 /// The background folders a style's "selected" layers take pictures from (relative ones are the style's own).
@@ -127,6 +131,8 @@ StyleInfo builtinInfo(BuiltinStyle b, {bool casesOn = true}) {
     author: (j['author'] ?? '').toString(),
     description: (j['description'] ?? '').toString(),
     builtin: true,
+    sounds: j['sounds'] is Map,
+    music: j['music'] != null,
     needs: needsOf(j, b.layout, casesOn: casesOn),
   );
 }
@@ -184,6 +190,8 @@ Future<List<StyleInfo>> loadCardStyles(CardFs fs, List<BuiltinStyle> builtins, {
         author: (j['author'] ?? '').toString(),
         description: (j['description'] ?? '').toString(),
         builtin: false,
+        sounds: j['sounds'] is Map,
+        music: j['music'] != null,
         folder: folder,
         needs: needsOf(j, layout, folder: folder, casesOn: casesOn),
         problem: problem,

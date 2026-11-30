@@ -110,6 +110,33 @@ class _MenuSettingsPageState extends State<MenuSettingsPage> {
                     ],
                   ),
                 ),
+                const SectionTitle('Sound'),
+                Card.outlined(
+                  child: Column(
+                    children: [
+                      for (final (key, title, sub) in const [
+                        ('sounds', 'Sounds', "Of moving, choosing, opening: the style's own when it has them"),
+                        ('music', 'Music', "The style's own music, when it has some"),
+                      ])
+                        ListTile(
+                          title: Text(title),
+                          subtitle: Text(sub),
+                          trailing: SegmentedButton<String>(
+                            segments: const [
+                              ButtonSegment(value: 'off', label: Text('Off')),
+                              ButtonSegment(value: 'low', label: Text('Low')),
+                              ButtonSegment(value: 'medium', label: Text('Medium')),
+                              ButtonSegment(value: 'high', label: Text('High')),
+                            ],
+                            selected: {
+                              const ['off', 'low', 'high'].contains(c.get(key)) ? c.get(key) : 'medium',
+                            },
+                            onSelectionChanged: (x) => set(key, x.first),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
                 const SectionTitle('Games'),
                 Card.outlined(
                   child: Column(
@@ -162,6 +189,8 @@ class _MenuSettingsPageState extends State<MenuSettingsPage> {
                               'renderer',
                               'start',
                               'whole',
+                              'sounds',
+                              'music',
                             }.contains(e.key),
                           )
                           .map((e) => '${e.key}=${e.value}')

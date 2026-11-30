@@ -22,9 +22,14 @@ needs internet access:
 - **Styles**: turn each one on or off in the L / R cycle (`styles_off`), choose the one in use, install one from a
   `.zip` or a folder into `/nx2-flow/styles/<id>/` (style.json, layout.js and any pictures it has), remove it. A
   picture named `preview.png` (or `.jpg`; also `screenshot.*`) at the top of a style's folder is shown as its preview.
-- **Views** (`/nx2-flow/views.txt`): add, reorder and change the menu's views, their games and their folders.
-- **Menu settings** (`/nx2-flow/menu.cfg`): style, endless shelf, covers, cases, theme, renderer, games folder, how
-  games start. Keys the companion doesn't know are kept.
+  A style's sounds and music (WAV files named in its style.json's `sounds` and `music`) can be compressed to IMA ADPCM
+  as it is installed, a quarter of 16-bit PCM's size, optionally at 48000 Hz (the rate the menu plays without
+  resampling); "Make a WAV smaller for a style" in the Styles page does the same to one file.
+- **Views** (`/nx2-flow/views.txt`): add, reorder and change the menu's views, their games and their folders. A
+  folder's picture (`/nx2-flow/folders/<name>.png`, 256×256) is made of a picture file, a game's icon or a
+  SteamGridDB picture.
+- **Menu settings** (`/nx2-flow/menu.cfg`): style, endless shelf, covers, cases, theme, renderer, sounds and music
+  levels, games folder, how games start. Keys the companion doesn't know are kept.
 - **Transfers**: everything made is sent to the card one file at a time, with its progress, by copying (SD) or
   uploading (FTP). Failed files can be sent again.
 

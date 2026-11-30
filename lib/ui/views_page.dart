@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../model/config.dart';
 import '../model/library.dart';
+import 'folder_picture.dart';
 import 'scope.dart';
 
 class ViewsPage extends StatefulWidget {
@@ -214,11 +215,11 @@ Future<bool> _editView(BuildContext context, AppState s, ViewDef v) async {
                   for (final (i, f) in folders.indexed)
                     ListTile(
                       contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.folder_outlined),
+                      leading: FolderPictureButton(name: () => f.name, members: () => f.members),
                       title: TextFormField(
                         initialValue: f.name,
                         decoration: const InputDecoration(isDense: true),
-                        onChanged: (x) => f.name = x,
+                        onChanged: (x) => setState(() => f.name = x),
                       ),
                       subtitle: Text('${f.members.length} in it'),
                       trailing: Row(

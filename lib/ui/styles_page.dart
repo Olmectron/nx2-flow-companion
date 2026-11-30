@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../model/styles.dart';
 import '../transfer/style_package.dart';
+import 'sound_convert.dart';
 import 'scope.dart';
 
 class StylesPage extends StatelessWidget {
@@ -70,6 +71,12 @@ class StylesPage extends StatelessWidget {
                   leadingIcon: const Icon(Icons.folder_outlined),
                   onPressed: () => _install(context, zip: false),
                   child: const Text('From a folder…'),
+                ),
+                const Divider(),
+                MenuItemButton(
+                  leadingIcon: const Icon(Icons.graphic_eq),
+                  onPressed: () => convertSound(context),
+                  child: const Text('Make a WAV smaller for a style…'),
                 ),
               ],
             ),
@@ -162,7 +169,21 @@ class _StyleCard extends StatelessWidget {
                   Wrap(
                     spacing: 6,
                     runSpacing: 4,
-                    children: [for (final w in st.needs.words) Chip(label: Text(w), visualDensity: VisualDensity.compact)],
+                    children: [
+                      for (final w in st.needs.words) Chip(label: Text(w), visualDensity: VisualDensity.compact),
+                      if (st.sounds)
+                        const Chip(
+                          avatar: Icon(Icons.volume_up_outlined, size: 16),
+                          label: Text('sounds'),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                      if (st.music)
+                        const Chip(
+                          avatar: Icon(Icons.music_note_outlined, size: 16),
+                          label: Text('music'),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                    ],
                   ),
                 ],
               ),
@@ -253,6 +274,11 @@ class _InstallDialog extends StatefulWidget {
 
 class _InstallDialogState extends State<_InstallDialog> {
   late final TextEditingController id = TextEditingController(text: widget.pkg.id);
+  late final List<String> sounds = soundsToCompress(widget.pkg);
+  late bool compress = sounds.isNotEmpty;
+  bool to48k = false;
+  bool working = false;
+  String? note;
 
   @override
   Widget build(BuildContext context) {
@@ -292,16 +318,52 @@ class _InstallDialogState extends State<_InstallDialog> {
             ),
             const SizedBox(height: 8),
             Text('A style already in that folder is replaced.', style: t.textTheme.bodySmall),
+            if (sounds.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: compress,
+                onChanged: working ? null : (v) => setState(() => compress = v!),
+                title: Text('Compress its ${sounds.length == 1 ? 'sound' : '${sounds.length} sounds'} as IMA ADPCM'),
+                subtitle: const Text('A quarter of the size of 16-bit PCM; the menu plays both'),
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: to48k,
+                onChanged: working || !compress ? null : (v) => setState(() => to48k = v!),
+                title: const Text('Make them 48000 Hz'),
+                subtitle: const Text('The rate the menu plays without resampling'),
+              ),
+            ],
+            if (working) const LinearProgressIndicator(),
+            if (note != null) Text(note!, style: t.textTheme.bodySmall),
           ],
         ),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
         FilledButton(
-          onPressed: () {
-            pkg.id = clean;
-            Navigator.pop(context, true);
-          },
+          onPressed: working
+              ? null
+              : () async {
+                  pkg.id = clean;
+                  if (compress && sounds.isNotEmpty) {
+                    setState(() => working = true);
+                    final problems = <String>[];
+                    final saved = await compressSounds(pkg, to48k: to48k, problems: problems);
+                    if (problems.isNotEmpty) {
+                      setState(() {
+                        working = false;
+                        compress = false;
+                        note =
+                            "Some sounds couldn't be compressed and are installed as they are: ${problems.join('; ')} "
+                            '(${humanSize(saved)} saved on the others). Press Install again.';
+                      });
+                      return;
+                    }
+                  }
+                  if (context.mounted) Navigator.pop(context, true);
+                },
           child: const Text('Install'),
         ),
       ],

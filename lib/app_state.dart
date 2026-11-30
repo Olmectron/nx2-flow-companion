@@ -304,6 +304,35 @@ class AppState extends ChangeNotifier {
 
   // ---- pictures ----
 
+  /// A view's folder's picture on the card (a PNG first, as the menu looks), or null.
+  Future<Uint8List?> folderPicture(String folder) async {
+    final c = fs;
+    if (c == null) return null;
+    final base = folderPicturePath(folder);
+    return await c.read('$base.png') ?? await c.read('$base.jpg');
+  }
+
+  /// A picture for a view's folder: made square and sent as a PNG (a JPEG of the same name, which the menu would
+  /// take second, is deleted).
+  Future<void> setFolderPicture(String folder, Uint8List source) async {
+    final png = await makeSquarePng(source);
+    final base = folderPicturePath(folder);
+    await queue.add('$base.png', png, 'Picture of the folder $folder');
+    await queue.sendAll();
+    try {
+      await fs?.deleteFile('$base.jpg');
+    } catch (_) {}
+  }
+
+  Future<void> removeFolderPicture(String folder) async {
+    final base = folderPicturePath(folder);
+    for (final e in ['.png', '.jpg']) {
+      try {
+        await fs?.deleteFile('$base$e');
+      } catch (_) {}
+    }
+  }
+
   /// The game's pictures made of what was chosen and put in the queue. Returns what was done, in words.
   Future<List<String>> applyArt(Game g, ArtChoice c, ArtNeeds want) async {
     final done = <String>[];

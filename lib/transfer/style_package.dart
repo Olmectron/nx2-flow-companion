@@ -8,6 +8,8 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:path/path.dart' as p;
 
+import '../sound/wav.dart';
+
 class StylePackage {
   StylePackage(this.id, this.name, this.files);
   String id; // The folder's name on the card: /nx2-flow/styles/<id>/
@@ -92,4 +94,35 @@ Future<StylePackage> readStyleFolder(String path) async {
     }
   }
   return _fromFiles(all, p.basename(path));
+}
+
+/// The style's WAV files that aren't IMA ADPCM already: what compressing would change.
+List<String> soundsToCompress(StylePackage pkg) => [
+  for (final e in pkg.files.entries)
+    if (e.key.toLowerCase().endsWith('.wav') && _notAdpcm(e.value)) e.key,
+];
+
+bool _notAdpcm(Uint8List b) {
+  try {
+    return !wavInfo(b).isAdpcm;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Its sounds and music made IMA ADPCM (a quarter of 16-bit PCM's size). Returns the bytes saved; a file that
+/// can't be read is left as it is, and named in `problems`.
+Future<int> compressSounds(StylePackage pkg, {bool to48k = false, List<String>? problems}) async {
+  var saved = 0;
+  for (final name in soundsToCompress(pkg)) {
+    final before = pkg.files[name]!;
+    try {
+      final after = await toImaAdpcm(before, to48k: to48k);
+      pkg.files[name] = after;
+      saved += before.length - after.length;
+    } catch (e) {
+      problems?.add('$name: $e');
+    }
+  }
+  return saved;
 }

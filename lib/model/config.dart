@@ -12,6 +12,10 @@ const kCovers = '/nx2-flow/covers';
 const kCache = '/nx2-flow/cache';
 const kStyles = '/nx2-flow/styles';
 const kBackgrounds = '/nx2-flow/backgrounds';
+const kFolderPictures = '/nx2-flow/folders';
+
+/// Where a view's folder's picture is, without its ending (.png, then .jpg): its name with / \ : * ? " < > | made "_".
+String folderPicturePath(String folder) => '$kFolderPictures/${folder.replaceAll(RegExp(r'[/\\:*?"<>|]'), '_')}';
 
 /// Lines of key=value; '#' starts a comment. Kept in the order std::map keeps them, as the menu writes them.
 SplayTreeMap<String, String> parseSettings(String text) {
