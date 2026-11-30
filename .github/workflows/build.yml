@@ -1,0 +1,94 @@
+name: build
+
+# Tested, then built for Windows, macOS and Linux. The builds are kept as the run's artifacts;
+# nothing is released from here.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  FLUTTER_VERSION: '3.32.1'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
+  build:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: windows
+          - os: macos-latest
+            target: macos
+          # (an older Ubuntu, so that the build runs on older systems too)
+          - os: ubuntu-22.04
+            target: linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Linux build tools
+        if: matrix.target == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y ninja-build libgtk-3-dev clang cmake pkg-config
+      - name: Version
+        id: v
+        shell: bash
+        run: echo "version=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')" >> "$GITHUB_OUTPUT"
+      - run: flutter pub get
+      - run: flutter build ${{ matrix.target }} --release
+
+      - name: Windows setup and portable zip
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath dist/nx2-flow-companion-windows-portable.zip
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc "/DAppVersion=${{ steps.v.outputs.version }}" packaging/windows.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: macOS app
+        if: matrix.target == 'macos'
+        run: |
+          mkdir -p dist
+          APP="build/macos/Build/Products/Release/nx2_flow_companion.app"
+          mv "$APP" "build/macos/Build/Products/Release/nx2-flow companion.app"
+          APP="build/macos/Build/Products/Release/nx2-flow companion.app"
+          # (signed for this computer only: unsigned apps from the internet are opened with right-click, Open)
+          codesign --force --deep --sign - "$APP"
+          ditto -c -k --keepParent "$APP" dist/nx2-flow-companion-macos.zip
+
+      - name: Linux AppImage and bundle
+        if: matrix.target == 'linux'
+        run: |
+          mkdir -p dist
+          tar -C build/linux/x64/release -czf dist/nx2-flow-companion-linux-x86_64.tar.gz bundle
+          curl -fsSL -o /tmp/appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x /tmp/appimagetool
+          sh packaging/linux-appimage.sh /tmp/appimagetool ${{ steps.v.outputs.version }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nx2-flow-companion-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error

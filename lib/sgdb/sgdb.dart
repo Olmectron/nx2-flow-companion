@@ -1,0 +1,153 @@
+// SteamGridDB (www.steamgriddb.com/api/v2), with the user's own API key: games by name, and
+// their grids (covers), heroes, logos and icons.
+
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:http/http.dart' as http;
+
+class SgdbException implements Exception {
+  SgdbException(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+class SgdbGame {
+  SgdbGame(this.id, this.name, this.year, this.verified);
+  final int id;
+  final String name;
+  final int? year;
+  final bool verified;
+}
+
+enum ArtKind { cover, square, hero, logo, icon }
+
+extension ArtKindName on ArtKind {
+  String get label => switch (this) {
+    ArtKind.cover => 'Covers',
+    ArtKind.square => 'Square tiles',
+    ArtKind.hero => 'Backgrounds',
+    ArtKind.logo => 'Logos',
+    ArtKind.icon => 'Icons',
+  };
+}
+
+class SgdbImage {
+  SgdbImage(this.id, this.url, this.thumb, this.width, this.height, this.style, this.score, this.mime);
+  final int id;
+  final String url;
+  final String thumb;
+  final int width;
+  final int height;
+  final String style;
+  final int score;
+  final String mime;
+
+  factory SgdbImage.fromJson(Map<String, dynamic> j) => SgdbImage(
+    j['id'] as int,
+    j['url'] as String,
+    (j['thumb'] ?? j['url']) as String,
+    (j['width'] ?? 0) as int,
+    (j['height'] ?? 0) as int,
+    (j['style'] ?? '').toString(),
+    (j['score'] ?? 0) as int,
+    (j['mime'] ?? '').toString(),
+  );
+}
+
+class Sgdb {
+  Sgdb(this.apiKey, {http.Client? client, this.base = 'https://www.steamgriddb.com/api/v2'}) : _http = client ?? http.Client();
+  final String apiKey;
+  final String base;
+  final http.Client _http;
+  final Map<String, Uint8List> _bytes = {};
+
+  Future<dynamic> _get(String path) async {
+    if (apiKey.trim().isEmpty) throw SgdbException('No SteamGridDB API key: put yours in the companion\'s settings');
+    final r = await _http.get(Uri.parse('$base$path'), headers: {'Authorization': 'Bearer ${apiKey.trim()}'});
+    if (r.statusCode == 401 || r.statusCode == 403) throw SgdbException('SteamGridDB refused the API key');
+    if (r.statusCode == 404) return [];
+    if (r.statusCode != 200) throw SgdbException('SteamGridDB answered ${r.statusCode}');
+    final j = jsonDecode(utf8.decode(r.bodyBytes));
+    if (j is! Map || j['success'] != true) {
+      throw SgdbException('SteamGridDB: ${(j is Map ? j['errors'] : null) ?? 'an answer it couldn\'t read'}');
+    }
+    return j['data'];
+  }
+
+  Future<List<SgdbGame>> search(String term) async {
+    final clean = term.replaceAll(RegExp(r'[™®©]'), '').replaceAll('/', ' ').trim();
+    if (clean.isEmpty) return [];
+    final data = await _get('/search/autocomplete/${Uri.encodeComponent(clean)}');
+    final out = <SgdbGame>[];
+    for (final g in data as List) {
+      final ts = g['release_date'];
+      out.add(
+        SgdbGame(
+          g['id'] as int,
+          (g['name'] ?? '').toString(),
+          ts is int ? DateTime.fromMillisecondsSinceEpoch(ts * 1000).year : null,
+          g['verified'] == true,
+        ),
+      );
+    }
+    return out;
+  }
+
+  Future<List<SgdbImage>> images(int gameId, ArtKind kind) async {
+    final path = switch (kind) {
+      ArtKind.cover => '/grids/game/$gameId?dimensions=600x900,660x930&types=static&nsfw=false',
+      ArtKind.square => '/grids/game/$gameId?dimensions=512x512,1024x1024&types=static&nsfw=false',
+      ArtKind.hero => '/heroes/game/$gameId?types=static&nsfw=false',
+      ArtKind.logo => '/logos/game/$gameId?types=static&nsfw=false',
+      ArtKind.icon => '/icons/game/$gameId?types=static&nsfw=false',
+    };
+    final data = await _get(path);
+    final out = [for (final i in data as List) SgdbImage.fromJson(i as Map<String, dynamic>)];
+    // (the ones people liked most first; SteamGridDB's own order otherwise)
+    out.sort((a, b) => b.score.compareTo(a.score));
+    return out;
+  }
+
+  /// Any static grid, the tallest first: for a game with no cover of a case's shape.
+  Future<SgdbImage?> anyGrid(int gameId) async {
+    final data = await _get('/grids/game/$gameId?types=static&nsfw=false');
+    final all = [for (final i in data as List) SgdbImage.fromJson(i as Map<String, dynamic>)];
+    all.sort((a, b) => (b.height / (b.width == 0 ? 1 : b.width)).compareTo(a.height / (a.width == 0 ? 1 : a.width)));
+    return all.firstOrNull;
+  }
+
+  Future<Uint8List> download(String url) async {
+    final had = _bytes[url];
+    if (had != null) return had;
+    final r = await _http.get(Uri.parse(url));
+    if (r.statusCode != 200) throw SgdbException('Downloading a picture failed (${r.statusCode})');
+    if (_bytes.length > 200) _bytes.clear();
+    return _bytes[url] = r.bodyBytes;
+  }
+
+  /// The likeliest game for a name: an exact name first, then SteamGridDB's own first.
+  Future<SgdbGame?> best(String title) async {
+    final found = await search(title);
+    if (found.isEmpty) return null;
+    String norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+    final want = norm(title);
+    return found.where((g) => norm(g.name) == want).firstOrNull ?? found.first;
+  }
+}
+
+/// GameTDB's real case wraps, by the code a game's cover is filed under (covers/ids.txt).
+Future<Uint8List?> gameTdbWrap(http.Client client, String code) async {
+  final regions = switch (code.isEmpty ? ' ' : code[code.length - 1]) {
+    'J' => ['JA', 'US', 'EN'],
+    'P' || 'X' || 'Y' || 'Z' || 'D' || 'F' || 'S' || 'I' => ['EN', 'US', 'JA'],
+    'K' => ['KO', 'US', 'EN'],
+    _ => ['US', 'EN', 'JA'],
+  };
+  for (final r in regions) {
+    final res = await client.get(Uri.parse('https://art.gametdb.com/switch/coverfull/$r/$code.jpg'));
+    if (res.statusCode == 200 && res.bodyBytes.length > 1000) return res.bodyBytes;
+  }
+  return null;
+}

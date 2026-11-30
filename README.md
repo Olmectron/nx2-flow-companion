@@ -1,0 +1,74 @@
+# nx2-flow companion
+
+A companion for [nx2-flow](https://github.com/Olmectron/nx2-flow), the Switch 2 homebrew game menu. A desktop program for Windows, macOS and Linux that prepares nx2-flow's card from a computer, so the console never
+needs internet access:
+
+- **Connects to the card** in one of two ways: the SD card in this computer's reader (cards with an `nx2-flow` or
+  `switch` folder are found by themselves), or **FTP** on the local network to an FTP program running on the console
+  (`192.168.0.100:5000`, anonymous unless you give a user).
+- **Lists what nx2-flow lists**: the games folder (`menu.cfg`'s `games`; NUP files whole or in parts, NSP and XCI
+  files, game folders), nx2-layered's folders in `/nx2/`, and homebrew in `/switch/`. Title ids come from the menu's
+  own cache (`cache/library.txt`) or are read from the files' headers (a few KB each, never whole games).
+- **Downloads pictures from SteamGridDB** with your own API key, chosen by hand (Games page) or picked for every game
+  at once (Download art page). What is downloaded follows the styles L and R go through:
+
+  | the styles show | written to the card |
+  |---|---|
+  | turning cases (Coverflow, Showroom, Shelf…) | `/nx2-flow/covers/full/<title id>.jpg`: back, spine and front. GameTDB's real wrap when `covers/ids.txt` gives the game's code; otherwise made of SteamGridDB's cover, background and logo |
+  | flat covers | `/nx2-flow/covers/<title id>.jpg` |
+  | square tiles (Home, Channels, Cards…) | `/nx2-flow/cache/<title id>.jpg`, a 256×256 JPEG (a square tile picture, else an icon) |
+  | the selected game's picture (Tiles, Waves, Showcase…) | `<the layer's folder>/<title id or name>/sgdb-<id>.jpg`, one or more; the menu picks one at random |
+
+- **Styles**: turn each one on or off in the L / R cycle (`styles_off`), choose the one in use, install one from a
+  `.zip` or a folder into `/nx2-flow/styles/<id>/` (style.json, layout.js and any pictures it has), remove it. A
+  picture named `preview.png` (or `.jpg`; also `screenshot.*`) at the top of a style's folder is shown as its preview.
+- **Views** (`/nx2-flow/views.txt`): add, reorder and change the menu's views, their games and their folders.
+- **Menu settings** (`/nx2-flow/menu.cfg`): style, endless shelf, covers, cases, theme, renderer, games folder, how
+  games start. Keys the companion doesn't know are kept.
+- **Transfers**: everything made is sent to the card one file at a time, with its progress, by copying (SD) or
+  uploading (FTP). Failed files can be sent again.
+
+Close nx2-flow on the console before changing its settings here: the menu writes `menu.cfg` when it closes. After
+pictures are sent, the menu's "Look for games again" shows them.
+
+The SteamGridDB key (steamgriddb.com → Preferences → API) stays on this computer, in the companion's own settings
+file. Nothing of the card is sent anywhere but to the card: no game files, no keys.
+
+## Running it
+
+From this repository's Releases (or the artifacts of a run of the `build` workflow):
+
+- **Windows**: `nx2-flow-companion-windows-setup.exe` installs it for your user (no administrator) and starts it. Or
+  unzip `nx2-flow-companion-windows-portable.zip` anywhere and double-click `nx2-flow-companion.exe`.
+- **macOS**: unzip and open `nx2-flow companion.app`. It isn't signed by a developer: the first time, right-click it
+  and choose Open.
+- **Linux**: `nx2-flow-companion-linux-x86_64.AppImage`: make it executable (`chmod +x`, or the file's Properties) and
+  double-click it. The `.tar.gz` holds the same program as a folder.
+
+## Building
+
+Flutter 3.32 (stable), with the desktop tools of your system (Visual Studio's C++ tools on Windows, Xcode on macOS,
+`clang cmake ninja-build pkg-config libgtk-3-dev` on Linux):
+
+```
+flutter pub get
+flutter run -d windows        # or macos, linux
+flutter build windows --release
+flutter test
+```
+
+- `dart run tool/sync_styles.dart [nx2-flow/menu/styles]` copies nx2-flow's built-in styles (by default from an
+  nx2-flow checkout beside this one, `../nx2-flow/menu/styles`) into `assets/builtin_styles.json`; run it when the menu's
+  styles change.
+- `dart run tool/make_icons.dart` makes the program's icons of `assets/icon-source.jpg` (nx2-flow's own icon).
+- `dart run tool/ftp_test_server.dart <folder> [port]` serves a folder as the console's FTP program would, to try the
+  companion without a console.
+
+The code: `lib/card/` (the SD card and the FTP client), `lib/model/` (the library, menu.cfg and views.txt, styles and
+what they show, where pictures go), `lib/sgdb/` (SteamGridDB), `lib/art/` (case wraps, covers, icons), `lib/transfer/`
+(the queue, styles from zips), `lib/ui/` (the pages).
+
+## License
+
+GPL-2.0-or-later, as nx2-flow (whose built-in styles and icon it carries). Not affiliated with Nintendo, SteamGridDB or
+GameTDB; pictures downloaded with your key are for your own console.
