@@ -9,6 +9,7 @@ import 'ui/card_page.dart';
 import 'ui/companion_settings.dart';
 import 'ui/games_page.dart';
 import 'ui/menu_settings_page.dart';
+import 'ui/nup_page.dart';
 import 'ui/scope.dart';
 import 'ui/styles_page.dart';
 import 'ui/transfer_page.dart';
@@ -71,6 +72,7 @@ class _HomeShellState extends State<HomeShell> {
     _Dest('Views', Icons.view_carousel_outlined, Icons.view_carousel, ViewsPage()),
     _Dest('Menu settings', Icons.tune_outlined, Icons.tune, MenuSettingsPage()),
     _Dest('Transfers', Icons.swap_vert_outlined, Icons.swap_vert, TransferPage()),
+    _Dest('Compress NUP', Icons.compress_outlined, Icons.compress, NupPage()),
   ];
 
   @override

@@ -30,6 +30,10 @@ needs internet access:
   SteamGridDB picture.
 - **Menu settings** (`/nx2-flow/menu.cfg`): style, endless shelf, covers, cases, theme, renderer, sounds and music
   levels, games folder, how games start. Keys the companion doesn't know are kept.
+- **Compress NUP**: repacks a NUP container on this computer as LZ4B (NUP codec 2: 64 KiB LZ4 blocks the game loader
+  reads a piece at a time), as hellmew's `nup_compress_lz4b.py` does, without Python: ExeFS, small and incompressible
+  files stay raw, extents shared by packages stay shared, and the new file is checked against every file's SHA-256.
+  A container in parts (`Game.nup.001`, ...) is read as one; Zstandard files can be kept as they are.
 - **Transfers**: everything made is sent to the card one file at a time, with its progress, by copying (SD) or
   uploading (FTP). Failed files can be sent again.
 
@@ -72,6 +76,12 @@ flutter test
 The code: `lib/card/` (the SD card and the FTP client), `lib/model/` (the library, menu.cfg and views.txt, styles and
 what they show, where pictures go), `lib/sgdb/` (SteamGridDB), `lib/art/` (case wraps, covers, icons), `lib/transfer/`
 (the queue, styles from zips), `lib/ui/` (the pages).
+
+## Thanks
+
+The LZ4B format and the original repacker are [hellmew](https://github.com/hellmew)'s work, from nx2-flow
+[pull request #69](https://github.com/Olmectron/nx2-flow/pull/69). Their script is in [tools/](tools/), as they wrote
+it. Thank you, hellmew!
 
 ## License
 
