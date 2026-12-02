@@ -260,6 +260,32 @@ void main() {
     await ttx.stop();
   });
 
+  test('a file that appeared on the FTP side meanwhile is left alone', () async {
+    final card = '${tmp.path}/card', games = '$card/nx2-flow/games';
+    Directory(games).createSync(recursive: true);
+    final ftp = FtpTestServer(card);
+    await ftp.start();
+    final t = FtpTarget(FtpClient('127.0.0.1', ftp.port), '/nx2-flow/games');
+    final theirs = File('$games/B.nup.002');
+    await expectLater(
+      sendGame(
+        BytesSource(nup),
+        t,
+        name: 'B.nup',
+        parts: true,
+        partSize: 400000,
+        cancelled: () {
+          if (!theirs.existsSync()) theirs.writeAsStringSync('theirs');
+          return false;
+        },
+      ),
+      throwsA(predicate((e) => '$e'.contains('meanwhile'))),
+    );
+    expect(Directory(games).listSync().length, 1);
+    expect(theirs.readAsStringSync(), 'theirs');
+    await ftp.stop();
+  });
+
   test('away from the window, to a card whose menu.cfg names another games folder', () async {
     File('${tmp.path}/card/nx2-flow/menu.cfg')
       ..parent.createSync(recursive: true)

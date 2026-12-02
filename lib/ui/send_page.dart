@@ -1,6 +1,7 @@
 // A game's file sent to the card as it is: whole, joined from its parts, or cut in parts for a FAT32 card.
 
 import 'dart:io';
+import 'dart:math';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
@@ -25,6 +26,7 @@ class SendPage extends StatefulWidget {
 class _SendPageState extends State<SendPage> {
   List<String> parts = [];
   String? folder; // (a game folder, in place of a file)
+  String? tooLarge; // (a file of it that can't go in parts, and that a FAT32 card doesn't take whole)
   String name = '';
   int size = 0;
   Cut split = Cut.auto;
@@ -99,6 +101,7 @@ class _SendPageState extends State<SendPage> {
         parts = [];
         name = p.basename(d);
         size = game.romfsSize;
+        tooLarge = game.tooLarge;
         done = problem = null;
       });
     } on FileSystemException catch (e) {
@@ -111,13 +114,18 @@ class _SendPageState extends State<SendPage> {
   CardType get type => dest.cardType;
 
   /// Whether it will be cut; null when that has to be told first.
-  bool? get cut => folder == null && dest.to == ExtractTo.receiver && split == Cut.auto ? false : cutNeeded(split, type, size);
+  bool? get cut => folder == null && dest.to == ExtractTo.receiver && split == Cut.auto
+      ? false
+      : cutNeeded(split, type, folder != null && tooLarge != null ? max(size, kTooLarge) : size);
 
   bool get asks => split == Cut.auto && cut == null;
 
   String get folderPlan {
     final c = cut;
-    if (c == null) return 'Its romfs.bin is 4 GB or more: say what the card is, or choose how to send it.';
+    if (c == null) return 'It has a file of 4 GB or more: say what the card is, or choose how to send it.';
+    if (tooLarge != null && type == CardType.fat32) {
+      return 'Its $tooLarge is 4 GB or more, and kaiHEN reads that one only as one file: it can\'t go on a FAT32 card.';
+    }
     final n = c ? (size + kPartSize - 1) ~/ kPartSize : 1;
     if (n > kMostParts) return 'Its romfs.bin would be $n parts, and kaiHEN reads $kMostParts at most.';
     if (n > 1) {
@@ -152,7 +160,13 @@ class _SendPageState extends State<SendPage> {
   String get _newer => nup ? '' : ' It needs a nx2-flow that reads an NSP or XCI in parts (after 0.6.4).';
 
   bool get can {
-    if (folder != null) return !working && dest.given && cut != null && !(cut! && size > kPartSize * kMostParts);
+    if (folder != null) {
+      return !working &&
+          dest.given &&
+          cut != null &&
+          !(cut! && size > kPartSize * kMostParts) &&
+          !(tooLarge != null && type == CardType.fat32);
+    }
     final c = cut;
     return !working && parts.isNotEmpty && dest.given && c != null && !(c && size > kPartSize * kMostParts);
   }

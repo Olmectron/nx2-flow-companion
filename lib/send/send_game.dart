@@ -182,6 +182,13 @@ class FtpTarget extends SendTarget {
 
   @override
   Future<void> finish(List<SendPiece> pieces) async {
+    // (a server may write over a file that is there when one is renamed to it)
+    final there = (await list()).map((e) => e.name.toLowerCase()).toSet();
+    for (final x in pieces) {
+      if (there.contains(x.name.toLowerCase())) {
+        throw ExtractProblem('${x.name} appeared there meanwhile: it isn\'t written over');
+      }
+    }
     for (final x in pieces) {
       await ftp.rename(cardJoin(folder, '${x.name}$_tmp'), cardJoin(folder, x.name));
       _named.add(x.name);

@@ -20,6 +20,9 @@ class GameFolder {
   final int romfsSize;
   int get total => files.values.fold(romfsSize, (a, b) => a + b);
 
+  /// A file other than the RomFS that a FAT32 card doesn't take: it can't go in parts (romfs.layer.bin, which kaiHEN reads as one).
+  String? get tooLarge => files.keys.where((k) => files[k]! >= kTooLarge).firstOrNull;
+
   /// Its program, without which the menu doesn't list it as a game.
   String get program => files.containsKey('exefs/main') ? 'exefs/main' : 'exefs.nsp';
 
