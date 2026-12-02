@@ -1,5 +1,11 @@
 # nx2-flow companion
 
+## 📖 [Read the guide, with pictures](https://github.com/Olmectron/nx2-flow/blob/main/docs/wiki/Companion-app.md)
+
+> [!TIP]
+> **New here? [The companion's guide](https://github.com/Olmectron/nx2-flow/blob/main/docs/wiki/Companion-app.md)** shows every page of
+> the program: connecting, pictures, styles, unpacking games for LayeredFS.
+
 A companion for [nx2-flow](https://github.com/Olmectron/nx2-flow), the Switch 2 homebrew game menu. A desktop program for Windows, macOS and Linux that prepares nx2-flow's card from a computer, so the console never
 needs internet access:
 
