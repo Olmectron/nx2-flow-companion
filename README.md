@@ -25,11 +25,20 @@ needs internet access:
   A style's sounds and music (WAV files named in its style.json's `sounds` and `music`) can be compressed to IMA ADPCM
   as it is installed, a quarter of 16-bit PCM's size, optionally at 48000 Hz (the rate the menu plays without
   resampling); "Make a WAV smaller for a style" in the Styles page does the same to one file.
+- **Shared styles**: the styles people share on GitHub (`Olmectron/nx2-flow-styles`), with their previews, installed from here;
+  and a style of yours checked, saved as a .zip and put there with your own GitHub account. The menu's own styles have
+  previews too, drawn by the menu itself on a PC (`menu/preview/`) with made-up games (`assets/previews/`).
 - **Views** (`/nx2-flow/views.txt`): add, reorder and change the menu's views, their games and their folders. A
   folder's picture (`/nx2-flow/folders/<name>.png`, 256×256) is made of a picture file, a game's icon or a
   SteamGridDB picture.
 - **Menu settings** (`/nx2-flow/menu.cfg`): style, endless shelf, covers, cases, theme, renderer, sounds and music
   levels, games folder, how games start. Keys the companion doesn't know are kept.
+- **Unpack (LayeredFS)**: a NUP, NSP or XCI made into the game folder nx2-flow starts through kaiHEN's LayeredFS (`exefs/`,
+  `romfs.bin`, `info.txt`...), as the menu makes it on the console. It goes to an SD card's drive, the console's FTP program,
+  nx2-flow's own receiver (its Transfer screen, port 28302) or a folder, sent as it is unpacked. A NUP needs no keys; an NSP or
+  XCI asks for your console's `prod.keys`, which is read where it is and never copied or sent (only its place is remembered).
+  An update's NSP can be put in, and a dump of several games asks which. Needs an exFAT card. Not read: sparse RomFS, NCA2, and
+  tickets tied to one console, as in the menu.
 - **Compress NUP**: repacks a NUP container on this computer as LZ4B (NUP codec 2: 64 KiB LZ4 blocks the game loader
   reads a piece at a time), as hellmew's `nup_compress_lz4b.py` does, without Python: ExeFS, small and incompressible
   files stay raw, extents shared by packages stay shared, and the new file is checked against every file's SHA-256.
@@ -74,7 +83,8 @@ flutter test
   companion without a console.
 
 The code: `lib/card/` (the SD card and the FTP client), `lib/model/` (the library, menu.cfg and views.txt, styles and
-what they show, where pictures go), `lib/sgdb/` (SteamGridDB), `lib/art/` (case wraps, covers, icons), `lib/transfer/`
+what they show, where pictures go), `lib/sgdb/` (SteamGridDB),
+`lib/extract/` (games unpacked for LayeredFS), `lib/nup/` (LZ4B), `lib/styles/` (shared styles), `lib/art/` (case wraps, covers, icons), `lib/transfer/`
 (the queue, styles from zips), `lib/ui/` (the pages).
 
 ## Thanks

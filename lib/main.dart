@@ -1,12 +1,15 @@
 // nx2-flow companion: sends the menu its pictures, styles and settings from a computer, by the
 // SD card put in this computer or over FTP, so that the console itself never needs internet.
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'app_state.dart';
 import 'ui/art_page.dart';
 import 'ui/card_page.dart';
 import 'ui/companion_settings.dart';
+import 'ui/extract_page.dart';
 import 'ui/games_page.dart';
 import 'ui/menu_settings_page.dart';
 import 'ui/nup_page.dart';
@@ -63,6 +66,8 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int index = 0;
+  final opened = <int>{};
+  static const _kept = 7;
 
   static const dests = [
     _Dest('Card', Icons.sd_card_outlined, Icons.sd_card, CardPage()),
@@ -72,6 +77,7 @@ class _HomeShellState extends State<HomeShell> {
     _Dest('Views', Icons.view_carousel_outlined, Icons.view_carousel, ViewsPage()),
     _Dest('Menu settings', Icons.tune_outlined, Icons.tune, MenuSettingsPage()),
     _Dest('Transfers', Icons.swap_vert_outlined, Icons.swap_vert, TransferPage()),
+    _Dest('Unpack (LayeredFS)', Icons.unarchive_outlined, Icons.unarchive, ExtractPage()),
     _Dest('Compress NUP', Icons.compress_outlined, Icons.compress, NupPage()),
   ];
 
@@ -111,23 +117,34 @@ class _HomeShellState extends State<HomeShell> {
         children: [
           ListenableBuilder(
             listenable: s.queue,
-            builder: (context, _) => NavigationRail(
-              extended: wide,
-              selectedIndex: index,
-              onDestinationSelected: (i) => setState(() => index = i),
-              labelType: wide ? NavigationRailLabelType.none : NavigationRailLabelType.all,
-              destinations: [
-                for (final (k, d) in dests.indexed)
-                  NavigationRailDestination(
-                    icon: k == 6 && s.queue.waiting > 0
-                        ? Badge(label: Text('${s.queue.waiting}'), child: Icon(d.icon))
-                        : k == 6 && s.queue.failed > 0
-                        ? Badge(backgroundColor: scheme.error, label: const Text('!'), child: Icon(d.icon))
-                        : Icon(d.icon),
-                    selectedIcon: Icon(d.selected),
-                    label: Text(d.label),
+            builder: (context, _) => LayoutBuilder(
+              // (in a low window the rail scrolls)
+              builder: (context, room) => SingleChildScrollView(
+                child: SizedBox(
+                  height: math.max(room.maxHeight, dests.length * (wide ? 60.0 : 100.0)),
+                  child: NavigationRail(
+                    extended: wide,
+                    selectedIndex: index,
+                    onDestinationSelected: (i) => setState(() {
+                      index = i;
+                      opened.add(i);
+                    }),
+                    labelType: wide ? NavigationRailLabelType.none : NavigationRailLabelType.all,
+                    destinations: [
+                      for (final (k, d) in dests.indexed)
+                        NavigationRailDestination(
+                          icon: k == 6 && s.queue.waiting > 0
+                              ? Badge(label: Text('${s.queue.waiting}'), child: Icon(d.icon))
+                              : k == 6 && s.queue.failed > 0
+                              ? Badge(backgroundColor: scheme.error, label: const Text('!'), child: Icon(d.icon))
+                              : Icon(d.icon),
+                          selectedIcon: Icon(d.selected),
+                          label: Text(d.label),
+                        ),
+                    ],
                   ),
-              ],
+                ),
+              ),
             ),
           ),
           const VerticalDivider(width: 1),
@@ -139,7 +156,17 @@ class _HomeShellState extends State<HomeShell> {
                   builder: (context, _) =>
                       s.queue.running ? LinearProgressIndicator(value: s.queue.progress) : const SizedBox(height: 4),
                 ),
-                Expanded(child: dests[index].page),
+                // (the pages that work for minutes, from the eighth on, stay as they are while another is shown)
+                Expanded(
+                  child: IndexedStack(
+                    index: index < _kept ? 0 : index - _kept + 1,
+                    sizing: StackFit.expand,
+                    children: [
+                      index < _kept ? dests[index].page : const SizedBox(),
+                      for (var k = _kept; k < dests.length; k++) opened.contains(k) ? dests[k].page : const SizedBox(),
+                    ],
+                  ),
+                ),
                 _StatusBar(state: s),
               ],
             ),

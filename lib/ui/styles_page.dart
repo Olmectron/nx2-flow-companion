@@ -5,14 +5,14 @@ import 'package:flutter/material.dart';
 
 import '../model/styles.dart';
 import '../transfer/style_package.dart';
+import 'shared_styles.dart';
 import 'sound_convert.dart';
 import 'scope.dart';
 
 class StylesPage extends StatelessWidget {
   const StylesPage({super.key});
 
-  Future<void> _install(BuildContext context, {required bool zip}) async {
-    final s = AppScope.read(context);
+  static Future<void> _install(BuildContext context, {required bool zip}) async {
     StylePackage pkg;
     try {
       if (zip) {
@@ -32,7 +32,11 @@ class StylesPage extends StatelessWidget {
       if (context.mounted) toast(context, e.toString(), error: true);
       return;
     }
-    if (!context.mounted) return;
+    if (context.mounted) await _put(context, pkg);
+  }
+
+  static Future<void> _put(BuildContext context, StylePackage pkg) async {
+    final s = AppScope.read(context);
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => _InstallDialog(pkg: pkg, taken: s.styleIdTaken),
@@ -43,6 +47,38 @@ class StylesPage extends StatelessWidget {
     await s.installStyle(pkg);
     if (context.mounted) toast(context, '${pkg.name} installed in /nx2-flow/styles/${pkg.id}/');
   }
+
+  @override
+  Widget build(BuildContext context) => const DefaultTabController(
+    length: 2,
+    child: Column(
+      children: [
+        TabBar(
+          tabs: [
+            Tab(text: 'On the console'),
+            Tab(text: 'Shared by others'),
+          ],
+        ),
+        Expanded(
+          child: TabBarView(
+            children: [
+              _OwnStyles(),
+              SharedStyles(install: StylesPage._put),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  static String _name(List<StyleInfo> styles, String id) {
+    if (id.isEmpty) return "Showroom (the menu's first)";
+    return styles.where((s) => s.id == id || s.name.toLowerCase() == id.toLowerCase()).firstOrNull?.name ?? id;
+  }
+}
+
+class _OwnStyles extends StatelessWidget {
+  const _OwnStyles();
 
   @override
   Widget build(BuildContext context) {
@@ -64,12 +100,12 @@ class StylesPage extends StatelessWidget {
               menuChildren: [
                 MenuItemButton(
                   leadingIcon: const Icon(Icons.folder_zip_outlined),
-                  onPressed: () => _install(context, zip: true),
+                  onPressed: () => StylesPage._install(context, zip: true),
                   child: const Text('From a .zip…'),
                 ),
                 MenuItemButton(
                   leadingIcon: const Icon(Icons.folder_outlined),
-                  onPressed: () => _install(context, zip: false),
+                  onPressed: () => StylesPage._install(context, zip: false),
                   child: const Text('From a folder…'),
                 ),
                 const Divider(),
@@ -84,7 +120,7 @@ class StylesPage extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(24, 16, 24, 96),
               children: [
                 Text(
-                  '$inCycle of ${styles.length} styles are in the L / R cycle. In use: ${_name(styles, s.cfg.style)}',
+                  '$inCycle of ${styles.length} styles are in the L / R cycle. In use: ${StylesPage._name(styles, s.cfg.style)}',
                   style: t.textTheme.titleMedium,
                 ),
                 const SizedBox(height: 4),
@@ -107,11 +143,6 @@ class StylesPage extends StatelessWidget {
         },
       ),
     );
-  }
-
-  static String _name(List<StyleInfo> styles, String id) {
-    if (id.isEmpty) return 'Showroom (the menu\'s first)';
-    return styles.where((s) => s.id == id || s.name.toLowerCase() == id.toLowerCase()).firstOrNull?.name ?? id;
   }
 }
 
@@ -203,6 +234,12 @@ class _StyleCard extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (!st.builtin && st.problem == null)
+                      IconButton(
+                        tooltip: 'Share it',
+                        icon: const Icon(Icons.ios_share),
+                        onPressed: () => showShareStyle(context, cardFolder: st.folder),
+                      ),
                     if (!st.builtin)
                       IconButton(
                         tooltip: 'Remove from the card',
@@ -251,14 +288,28 @@ class _Preview extends StatelessWidget {
       decoration: BoxDecoration(color: t.colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(8)),
       child: Icon(style.builtin ? Icons.auto_awesome_mosaic_outlined : Icons.palette_outlined, color: t.colorScheme.outline),
     );
+    if (style.builtin) {
+      // (drawn by the menu itself on a PC, with made-up games)
+      final image = AssetImage('assets/previews/${style.id}.jpg');
+      return InkWell(
+        onTap: () => showPicture(context, style.name, image),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: Image(image: image, width: 160, height: 90, fit: BoxFit.cover, errorBuilder: (_, __, ___) => box),
+        ),
+      );
+    }
     if (style.preview == null || s.fs == null) return box;
     return FutureBuilder<Uint8List?>(
       future: s.fs!.read(style.preview!),
       builder: (context, snap) => snap.data == null
           ? box
-          : ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: Image.memory(snap.data!, width: 160, height: 90, fit: BoxFit.cover, errorBuilder: (_, __, ___) => box),
+          : InkWell(
+              onTap: () => showPicture(context, style.name, MemoryImage(snap.data!)),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.memory(snap.data!, width: 160, height: 90, fit: BoxFit.cover, errorBuilder: (_, __, ___) => box),
+              ),
             ),
     );
   }

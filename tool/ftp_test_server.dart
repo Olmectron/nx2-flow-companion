@@ -39,6 +39,7 @@ class FtpTestServer {
     var cwd = '/';
     ServerSocket? pasv;
     var rest = 0;
+    var renaming = '';
     void say(String s) => ctl.add(utf8.encode('$s\r\n'));
     Future<Socket> data() async {
       final s = await pasv!.first.timeout(const Duration(seconds: 10));
@@ -178,6 +179,16 @@ class FtpTestServer {
             } else {
               say('550 no such folder');
             }
+          case 'RNFR':
+            renaming = _local(cwd, arg);
+            say(FileSystemEntity.typeSync(renaming) == FileSystemEntityType.notFound ? '550 not there' : '350 to what?');
+          case 'RNTO':
+            if (FileSystemEntity.isDirectorySync(renaming)) {
+              Directory(renaming).renameSync(_local(cwd, arg));
+            } else {
+              File(renaming).renameSync(_local(cwd, arg));
+            }
+            say('250 renamed');
           case 'QUIT':
             say('221 bye');
             await ctl.close();

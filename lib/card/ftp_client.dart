@@ -342,6 +342,43 @@ class FtpClient implements CardFs {
     if (bytes.isEmpty) progress?.call(0, 0);
   });
 
+  /// A file written as `body` gives it. Never tried twice: `body` can't give its bytes again.
+  Future<void> store(String path, Future<void> Function(Future<void> Function(Uint8List)) body) => _locked(() async {
+    var whole = false;
+    Socket? data;
+    try {
+      await _ensure();
+      final d = data = await _passive();
+      unawaited(d.done.then<void>((_) {}, onError: (_) {}));
+      final r = await _cmd('STOR $path');
+      if (!r.preliminary && !r.ok) throw FtpException('The card refused $path: $r');
+      await body((b) async {
+        d.add(b);
+        await d.flush();
+      });
+      await d.close();
+      if (r.preliminary) {
+        final end = await _reply(const Duration(minutes: 5));
+        if (!end.ok) throw FtpException('Writing $path failed: $end');
+      }
+      whole = true;
+    } on SocketException catch (e) {
+      throw FtpException('The connection to $host:$port failed: ${e.message}');
+    } on TimeoutException {
+      throw FtpException('$host:$port stopped answering');
+    } finally {
+      data?.destroy();
+      if (!whole) _drop(); // (the server may still be saying how that transfer ended)
+    }
+  });
+
+  Future<void> rename(String from, String to) => _op(() async {
+    var r = await _cmd('RNFR $from');
+    if (r.code == 350) r = await _cmd('RNTO $to');
+    if (!r.ok) throw FtpException('$from couldn\'t be renamed: $r');
+    _made.removeWhere((m) => m == from || m.startsWith('$from/'));
+  });
+
   Future<void> _mkdirs(String dir) async {
     var at = '';
     for (final part in dir.split('/').where((s) => s.isNotEmpty)) {

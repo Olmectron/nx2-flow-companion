@@ -13,7 +13,7 @@ import '../tool/ftp_test_server.dart';
 import 'support/fake_card.dart';
 
 void main() {
-  for (final size in const [Size(1600, 1000), Size(1024, 700)]) {
+  for (final size in const [Size(1600, 1000), Size(1024, 700), Size(900, 520)]) {
     testWidgets('every page draws at ${size.width.toInt()}x${size.height.toInt()}, connected over FTP', (tester) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
@@ -33,16 +33,31 @@ void main() {
       expect(state.error, isNull);
       expect(find.textContaining('Connected to ftp://127.0.0.1'), findsOneWidget);
 
-      for (final page in ['Games', 'Download art', 'Styles', 'Views', 'Menu settings', 'Transfers', 'Card']) {
-        await tester.tap(find.descendant(of: find.byType(NavigationRail), matching: find.text(page)));
+      for (final page in [
+        'Games',
+        'Download art',
+        'Styles',
+        'Views',
+        'Menu settings',
+        'Transfers',
+        'Unpack (LayeredFS)',
+        'Compress NUP',
+        'Card',
+      ]) {
+        final at = find.descendant(of: find.byType(NavigationRail), matching: find.text(page));
+        await tester.ensureVisible(at);
+        await tester.tap(at);
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
         await tester.pump();
         expect(tester.takeException(), isNull, reason: page);
       }
       await tester.tap(find.descendant(of: find.byType(NavigationRail), matching: find.text('Games')));
       await tester.pump();
-      expect(find.text('Fresh Game'), findsOneWidget);
-      expect(find.text('Layered Game'), findsOneWidget);
+      if (size.height > 600) {
+        // (a list that long isn't all drawn in a low window)
+        expect(find.text('Fresh Game'), findsOneWidget);
+        expect(find.text('Layered Game'), findsOneWidget);
+      }
 
       await tester.runAsync(() async {
         await state.disconnect();

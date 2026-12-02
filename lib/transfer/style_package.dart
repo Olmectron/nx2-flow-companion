@@ -45,7 +45,8 @@ String styleId(String s) {
   return id.isEmpty ? 'style' : id;
 }
 
-StylePackage _fromFiles(Map<String, Uint8List> all, String fallbackName) {
+/// A style of these files (paths inside its folder, or inside one folder of it).
+StylePackage stylePackageOf(Map<String, Uint8List> all, String fallbackName) {
   // (where style.json is: the top, or one folder in, as a zip made of the folder has it)
   final jsons = all.keys.where((k) => k.split('/').last == 'style.json' && k.split('/').length <= 2).toList()
     ..sort((a, b) => a.length.compareTo(b.length));
@@ -82,7 +83,7 @@ Future<StylePackage> readStyleZip(String path) async {
     if (name.split('/').contains('..')) continue;
     all[name] = Uint8List.fromList(f.content as List<int>);
   }
-  return _fromFiles(all, p.basenameWithoutExtension(path));
+  return stylePackageOf(all, p.basenameWithoutExtension(path));
 }
 
 Future<StylePackage> readStyleFolder(String path) async {
@@ -93,7 +94,7 @@ Future<StylePackage> readStyleFolder(String path) async {
       all[p.relative(e.path, from: path).replaceAll('\\', '/')] = await e.readAsBytes();
     }
   }
-  return _fromFiles(all, p.basename(path));
+  return stylePackageOf(all, p.basename(path));
 }
 
 /// The style's WAV files that aren't IMA ADPCM already: what compressing would change.
