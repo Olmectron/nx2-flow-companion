@@ -40,6 +40,7 @@ void main() {
         'Views',
         'Menu settings',
         'Transfers',
+        'Send a game',
         'Unpack (LayeredFS)',
         'Compress NUP',
         'Card',

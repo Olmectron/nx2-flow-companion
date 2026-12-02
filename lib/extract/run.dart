@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 import '../card/ftp_client.dart';
 import '../card/ttx_client.dart';
 import '../model/config.dart';
+import '../send/send_game.dart';
 import 'game.dart';
 import 'nsp_game.dart';
 import 'nup_game.dart';
@@ -19,29 +20,37 @@ import 'source.dart';
 
 enum ExtractTo { card, folder, ftp, receiver }
 
-class ExtractJob {
-  ExtractJob({
-    required this.parts,
-    this.update,
-    this.keysPath,
-    this.want = 0,
-    required this.to,
-    this.path = '',
-    this.host = '',
-    this.port = 0,
-    this.user = '',
-    this.password = '',
-  });
-  final List<String> parts; // the game's file, or its parts in order
-  final String? update; // its update's NSP
-  final String? keysPath;
-  final int want; // which game, of a dump that has more than one
+/// Where something is sent.
+class Place {
+  Place(this.to, {this.path = '', this.host = '', this.port = 0, this.user = '', this.password = ''});
   final ExtractTo to;
   final String path; // the card's drive, or a folder
   final String host, user, password;
   final int port;
 
+  FtpClient ftp() =>
+      FtpClient(host, port, user: user.isEmpty ? 'anonymous' : user, password: password.isEmpty ? 'nx2-flow@' : password);
+}
+
+class ExtractJob {
+  ExtractJob({required this.parts, this.update, this.keysPath, this.want = 0, required this.place});
+  final List<String> parts; // the game's file, or its parts in order
+  final String? update; // its update's NSP
+  final String? keysPath;
+  final int want; // which game, of a dump that has more than one
+  final Place place;
+
   bool get isNup => isNupFile(parts.first);
+}
+
+/// A game's file sent as it is (send/send_game.dart).
+class SendJob {
+  SendJob({required this.parts, required this.name, required this.cut, required this.place, this.partSize = kPartSize});
+  final List<String> parts;
+  final String name; // what it is called whole
+  final bool cut;
+  final int partSize;
+  final Place place;
 }
 
 /// Whether a file is a NUP container (or a part of one), told by its first bytes.
@@ -61,8 +70,8 @@ class ExtractProgress {
 }
 
 /// The games in an NSP or a game card's dump.
-Future<List<NspTitle>> titlesOf(String path, String keysPath) => Isolate.run(() {
-  final src = FileSource([path]);
+Future<List<NspTitle>> titlesOf(List<String> parts, String keysPath) => Isolate.run(() {
+  final src = FileSource(parts);
   try {
     return listTitles(src, loadKeys(keysPath));
   } finally {
@@ -77,7 +86,10 @@ class ExtractRun {
   final SendPort _stop;
   void stop() => _stop.send('stop');
 
-  static Future<ExtractRun> start(ExtractJob job) async {
+  static Future<ExtractRun> start(ExtractJob job) => _start(job);
+  static Future<ExtractRun> send(SendJob job) => _start(job);
+
+  static Future<ExtractRun> _start(Object job) async {
     final from = ReceivePort();
     final ready = Completer<SendPort>();
     final progress = StreamController<ExtractProgress>();
@@ -106,28 +118,41 @@ class ExtractRun {
     return ExtractRun._(progress.stream, result.future, await ready.future);
   }
 
-  static Future<void> _work((SendPort, ExtractJob) args) async {
+  static Future<void> _work((SendPort, Object) args) async {
     final (to, job) = args;
     final inbox = ReceivePort();
     var stop = false;
     inbox.listen((_) => stop = true);
     to.send(inbox.sendPort);
     GameImage? game;
+    Source? file;
     try {
-      game = openGame(job);
-      final (sink, folder) = await sinkFor(job);
-      final at = await writeGame(
-        game,
-        sink,
-        gamesFolder: folder,
-        cancelled: () => stop,
-        onProgress: (s, d, t) => to.send(ExtractProgress(s, d, t)),
-      );
+      void tell(String stage, int done, int total) => to.send(ExtractProgress(stage, done, total));
+      final String at;
+      if (job is SendJob) {
+        final src = file = FileSource(job.parts);
+        final target = await targetFor(job.place);
+        at = await sendGame(
+          src,
+          target,
+          name: job.name,
+          parts: job.cut,
+          partSize: job.partSize,
+          cancelled: () => stop,
+          onProgress: tell,
+        );
+      } else {
+        final x = job as ExtractJob;
+        game = openGame(x);
+        final (sink, folder) = await sinkFor(x.place);
+        at = await writeGame(game, sink, gamesFolder: folder, cancelled: () => stop, onProgress: tell);
+      }
       to.send({'at': at});
     } catch (e) {
       to.send({'error': '$e'});
     } finally {
       game?.close();
+      file?.close();
       inbox.close();
     }
   }
@@ -143,27 +168,48 @@ GameImage openGame(ExtractJob job) {
 
 String _gamesFolder(Uint8List? cfg) => MenuConfig.parse(cfg == null ? '' : utf8.decode(cfg, allowMalformed: true)).gamesFolder;
 
-/// Where the job's folder goes, and the card's games folder (menu.cfg's "games").
-Future<(GameSink, String)> sinkFor(ExtractJob job) async {
-  switch (job.to) {
+String _cardFolder(Place at) {
+  final cfg = File(p.join(at.path, 'nx2-flow', 'menu.cfg'));
+  return _gamesFolder(cfg.existsSync() ? cfg.readAsBytesSync() : null);
+}
+
+Future<String> _receiverFolder(Place at) async {
+  final c = TtxClient(at.host, port: at.port);
+  try {
+    await c.connect();
+    return _gamesFolder(await c.get(kMenuCfg));
+  } finally {
+    c.close();
+  }
+}
+
+/// Where a game folder goes, and the card's games folder (menu.cfg's "games").
+Future<(GameSink, String)> sinkFor(Place at) async {
+  switch (at.to) {
     case ExtractTo.card:
-      final cfg = File(p.join(job.path, 'nx2-flow', 'menu.cfg'));
-      return (LocalSink(job.path, isCard: true) as GameSink, _gamesFolder(cfg.existsSync() ? cfg.readAsBytesSync() : null));
+      return (LocalSink(at.path, isCard: true) as GameSink, _cardFolder(at));
     case ExtractTo.folder:
-      return (LocalSink(job.path, isCard: false), kDefaultGames);
+      return (LocalSink(at.path, isCard: false), kDefaultGames);
     case ExtractTo.ftp:
-      final ftp = FtpClient(
-        job.host,
-        job.port,
-        user: job.user.isEmpty ? 'anonymous' : job.user,
-        password: job.password.isEmpty ? 'nx2-flow@' : job.password,
-      );
+      final ftp = at.ftp();
       return (FtpSink(ftp), _gamesFolder(await ftp.read(kMenuCfg)));
     case ExtractTo.receiver:
-      final c = TtxClient(job.host, port: job.port);
-      await c.connect();
-      final cfg = await c.get(kMenuCfg);
-      c.close();
-      return (TtxSink(TtxClient(job.host, port: job.port)), _gamesFolder(cfg));
+      return (TtxSink(TtxClient(at.host, port: at.port)), await _receiverFolder(at));
+  }
+}
+
+/// Where a game's file goes.
+Future<SendTarget> targetFor(Place at) async {
+  switch (at.to) {
+    case ExtractTo.card:
+      return LocalTarget(p.joinAll([at.path, ..._cardFolder(at).split('/').where((s) => s.isNotEmpty && s != '..')]));
+    case ExtractTo.folder:
+      return LocalTarget(at.path);
+    case ExtractTo.ftp:
+      final ftp = at.ftp();
+      return FtpTarget(ftp, _gamesFolder(await ftp.read(kMenuCfg)));
+    case ExtractTo.receiver:
+      final folder = await _receiverFolder(at);
+      return TtxTarget(TtxClient(at.host, port: at.port), folder);
   }
 }

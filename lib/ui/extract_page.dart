@@ -6,9 +6,11 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
-import '../card/drives.dart';
+import '../card/card_type.dart';
 import '../extract/nsp_game.dart';
 import '../extract/run.dart';
+import '../send/send_game.dart';
+import 'destination.dart';
 import 'scope.dart';
 
 class ExtractPage extends StatefulWidget {
@@ -25,11 +27,7 @@ class _ExtractPageState extends State<ExtractPage> {
   List<NspTitle> titles = [];
   int want = 0;
 
-  ExtractTo to = ExtractTo.card;
-  final card = TextEditingController(), folder = TextEditingController();
-  final ftp = TextEditingController(), ftpUser = TextEditingController(), ftpPassword = TextEditingController();
-  final receiver = TextEditingController();
-  List<FoundCard> found = [];
+  late final Destination dest;
 
   ExtractRun? run;
   bool working = false;
@@ -41,31 +39,23 @@ class _ExtractPageState extends State<ExtractPage> {
   void initState() {
     super.initState();
     final s = AppScope.read(context);
-    card.text = s.prefs.get('lastSd', '');
-    final host = s.prefs.get('ftpHost', '');
-    ftp.text = host.isEmpty ? '' : '$host:${s.prefs.get('ftpPort', 5000)}';
-    ftpUser.text = s.prefs.get('ftpUser', '');
-    receiver.text = s.prefs.get('receiverHost', host);
+    dest = Destination(s)..addListener(_redraw);
     final keys = s.prefs.get('keysPath', '');
     if (keys.isNotEmpty && File(keys).existsSync()) keysPath = keys;
-    for (final c in [card, folder, ftp, receiver]) {
-      c.addListener(() => mounted ? setState(() {}) : null);
-    }
-    findCards().then((f) => mounted ? setState(() => found = f) : null);
   }
+
+  void _redraw() => mounted ? setState(() {}) : null;
 
   @override
   void dispose() {
-    for (final c in [card, folder, ftp, ftpUser, ftpPassword, receiver]) {
-      c.dispose();
-    }
+    dest.dispose();
     super.dispose();
   }
 
   Future<void> _pick({bool many = false}) async {
     List<String> got;
     if (many) {
-      got = (await openFiles()).map((f) => f.path).toList()..sort();
+      got = sortParts((await openFiles()).map((f) => f.path).toList());
     } else {
       final f = await openFile(
         acceptedTypeGroups: const [
@@ -97,7 +87,7 @@ class _ExtractPageState extends State<ExtractPage> {
     if (nup || parts.isEmpty || keys == null) return;
     setState(() => working = true);
     try {
-      final got = await titlesOf(parts.first, keys);
+      final got = await titlesOf(parts, keys);
       if (!mounted) return;
       setState(() {
         problem = null;
@@ -130,33 +120,14 @@ class _ExtractPageState extends State<ExtractPage> {
     await _look();
   }
 
-  (String, int) _address(String text, int port) {
-    var t = text.trim().replaceFirst(RegExp(r'^\w+://'), '');
-    if (t.endsWith('/')) t = t.substring(0, t.length - 1);
-    final colon = t.lastIndexOf(':');
-    return colon > 0 ? (t.substring(0, colon), int.tryParse(t.substring(colon + 1)) ?? port) : (t, port);
-  }
-
-  bool get _whereGiven => switch (to) {
-    ExtractTo.card => card.text.trim().isNotEmpty,
-    ExtractTo.folder => folder.text.trim().isNotEmpty,
-    ExtractTo.ftp => ftp.text.trim().isNotEmpty,
-    ExtractTo.receiver => receiver.text.trim().isNotEmpty,
-  };
-
   Future<void> _start() async {
     final s = AppScope.read(context);
-    final (host, port) = switch (to) {
-      ExtractTo.ftp => _address(ftp.text, 5000),
-      ExtractTo.receiver => _address(receiver.text, 28302),
-      _ => ('', 0),
-    };
-    final path = (to == ExtractTo.card ? card : folder).text.trim();
-    if ((to == ExtractTo.card || to == ExtractTo.folder) && !Directory(path).existsSync()) {
-      toast(context, '$path isn\'t there', error: true);
+    final wrong = dest.problem;
+    if (wrong != null) {
+      toast(context, wrong, error: true);
       return;
     }
-    if (to == ExtractTo.receiver) await s.prefs.set('receiverHost', receiver.text.trim());
+    if (dest.to == ExtractTo.receiver) await s.prefs.set('receiverHost', dest.receiver.text.trim());
     setState(() {
       working = true;
       at = null;
@@ -167,18 +138,7 @@ class _ExtractPageState extends State<ExtractPage> {
       ..start();
     try {
       final r = run = await ExtractRun.start(
-        ExtractJob(
-          parts: parts,
-          update: nup ? null : update,
-          keysPath: nup ? null : keysPath,
-          want: want,
-          to: to,
-          path: path,
-          host: host,
-          port: port,
-          user: ftpUser.text.trim(),
-          password: ftpPassword.text,
-        ),
+        ExtractJob(parts: parts, update: nup ? null : update, keysPath: nup ? null : keysPath, want: want, place: dest.place),
       );
       r.progress.listen((x) => mounted ? setState(() => at = x) : null);
       final where = await r.result;
@@ -196,13 +156,6 @@ class _ExtractPageState extends State<ExtractPage> {
       padding: const EdgeInsets.all(16),
       child: SizedBox(width: double.infinity, child: child),
     ),
-  );
-
-  Widget _field(TextEditingController c, String label, String hint, {bool hidden = false}) => TextField(
-    controller: c,
-    enabled: !working,
-    obscureText: hidden,
-    decoration: InputDecoration(labelText: label, hintText: hint, border: const OutlineInputBorder(), isDense: true),
   );
 
   @override
@@ -250,7 +203,7 @@ class _ExtractPageState extends State<ExtractPage> {
                   OutlinedButton.icon(
                     onPressed: working ? null : () => _pick(many: true),
                     icon: const Icon(Icons.library_add_outlined),
-                    label: const Text('A NUP in parts…'),
+                    label: const Text('One in parts…'),
                   ),
                 ],
               ),
@@ -348,88 +301,21 @@ class _ExtractPageState extends State<ExtractPage> {
           ),
         ],
         const SectionTitle('Where to'),
-        _box(
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final (k, label, icon) in const [
-                    (ExtractTo.card, 'SD card', Icons.sd_card_outlined),
-                    (ExtractTo.ftp, 'FTP', Icons.wifi),
-                    (ExtractTo.receiver, 'nx2-flow\'s Transfer screen', Icons.swap_horiz),
-                    (ExtractTo.folder, 'A folder', Icons.folder_outlined),
-                  ])
-                    ChoiceChip(
-                      avatar: Icon(icon, size: 18),
-                      label: Text(label),
-                      selected: to == k,
-                      onSelected: working ? null : (_) => setState(() => to = k),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              switch (to) {
-                ExtractTo.card => Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (found.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final f in found)
-                              ActionChip(
-                                avatar: const Icon(Icons.sd_card, size: 18),
-                                label: Text(f.path),
-                                onPressed: working ? null : () => card.text = f.path,
-                              ),
-                          ],
-                        ),
-                      ),
-                    _dirRow(card, 'The card\'s drive', 'E:\\  or  /Volumes/SWITCH'),
-                    Text('Goes in the menu\'s games folder.', style: t.textTheme.bodySmall),
-                  ],
-                ),
-                ExtractTo.folder => _dirRow(folder, 'The folder', 'The game\'s folder is made in it'),
-                ExtractTo.ftp => Column(
-                  children: [
-                    _field(ftp, 'The console\'s FTP program', '192.168.0.100:5000'),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(child: _field(ftpUser, 'User (optional)', 'anonymous')),
-                        const SizedBox(width: 8),
-                        Expanded(child: _field(ftpPassword, 'Password (optional)', '', hidden: true)),
-                      ],
-                    ),
-                  ],
-                ),
-                ExtractTo.receiver => Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _field(receiver, 'The console\'s address', '192.168.0.100'),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Open nx2-flow\'s Transfer screen on the console (the signal button, or Settings > Receive files from a computer) and leave it open until this ends: it shows the address.',
-                      style: t.textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              },
-            ],
+        _box(DestinationBox(d: dest, working: working, folderHint: 'The game\'s folder is made in it')),
+        if (dest.type == CardType.fat32)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'This card is FAT32: a game whose files make one file of 4 GB or more can\'t be unpacked to it (LayeredFS needs exFAT).',
+              style: TextStyle(color: t.colorScheme.error),
+            ),
           ),
-        ),
         const SizedBox(height: 16),
         Wrap(
           spacing: 12,
           children: [
             FilledButton.icon(
-              onPressed: working || parts.isEmpty || !_whereGiven || (needsKeys && keysPath == null) ? null : _start,
+              onPressed: working || parts.isEmpty || !dest.given || (needsKeys && keysPath == null) ? null : _start,
               icon: const Icon(Icons.unarchive),
               label: const Text('Unpack'),
             ),
@@ -471,20 +357,4 @@ class _ExtractPageState extends State<ExtractPage> {
       ],
     );
   }
-
-  Widget _dirRow(TextEditingController c, String label, String hint) => Row(
-    children: [
-      Expanded(child: _field(c, label, hint)),
-      const SizedBox(width: 8),
-      OutlinedButton(
-        onPressed: working
-            ? null
-            : () async {
-                final d = await getDirectoryPath();
-                if (d != null) c.text = d;
-              },
-        child: const Text('Choose…'),
-      ),
-    ],
-  );
 }

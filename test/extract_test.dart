@@ -273,8 +273,11 @@ void main() {
   test('an unpacking away from the window: its progress, its end, a stop, and what it says when it can\'t', () async {
     final src = File('${tmp.path}/g.nup')..writeAsBytesSync(makeFakeNup(nupFiles));
     final into = Directory('${tmp.path}/into')..createSync();
-    ExtractJob job({ExtractTo to = ExtractTo.folder, String? path, List<String>? parts, String? keys}) =>
-        ExtractJob(parts: parts ?? [src.path], to: to, path: path ?? into.path, keysPath: keys);
+    ExtractJob job({ExtractTo to = ExtractTo.folder, String? path, List<String>? parts, String? keys}) => ExtractJob(
+      parts: parts ?? [src.path],
+      place: Place(to, path: path ?? into.path),
+      keysPath: keys,
+    );
     final run = await ExtractRun.start(job());
     final seen = <String>[];
     run.progress.listen((p) => seen.add(p.stage));
@@ -290,15 +293,28 @@ void main() {
     // an NSP without keys, then with them
     final n = File('${tmp.path}/g.nsp')..writeAsBytesSync(nsp(packed: true));
     final k = File('${tmp.path}/prod.keys')..writeAsStringSync(fakeProdKeys);
-    expect((await titlesOf(n.path, k.path)).single.name, 'Made Up: Game?');
+    expect((await titlesOf([n.path], k.path)).single.name, 'Made Up: Game?');
     await expectLater(
       (await ExtractRun.start(job(parts: [n.path]))).result,
       throwsA(predicate((e) => '$e'.contains('prod.keys'))),
     );
     final ok = await ExtractRun.start(job(parts: [n.path], keys: k.path));
     expect(File('${await ok.result}/romfs.bin').readAsBytesSync(), image1);
+    // an NSP in parts: the game listed, and unpacked, from all of them
+    final whole = n.readAsBytesSync();
+    final cut = [
+      for (var i = 0; i < 3; i++)
+        File('${tmp.path}/g.nsp.00${i + 1}')..writeAsBytesSync(whole.sublist(i * whole.length ~/ 3, (i + 1) * whole.length ~/ 3)),
+    ].map((f) => f.path).toList();
+    expect((await titlesOf(cut, k.path)).single.name, 'Made Up: Game?');
+    final joined = Directory('${tmp.path}/joined')..createSync();
+    final fromParts = await ExtractRun.start(job(parts: cut, keys: k.path, path: joined.path));
+    expect(File('${await fromParts.result}/romfs.bin').readAsBytesSync(), image1);
     // nobody answers; a stop
-    final none = ExtractJob(parts: [src.path], to: ExtractTo.receiver, host: '127.0.0.1', port: 1);
+    final none = ExtractJob(
+      parts: [src.path],
+      place: Place(ExtractTo.receiver, host: '127.0.0.1', port: 1),
+    );
     await expectLater((await ExtractRun.start(none)).result, throwsA(predicate((e) => '$e'.contains('Transfer screen'))));
     final elsewhere = Directory('${tmp.path}/stopped')..createSync();
     final stopped = await ExtractRun.start(job(path: elsewhere.path));
