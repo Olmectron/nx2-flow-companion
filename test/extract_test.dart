@@ -17,6 +17,7 @@ import 'package:nx2_flow_companion/extract/zstd.dart';
 import 'package:nx2_flow_companion/model/config.dart';
 import 'package:nx2_flow_companion/model/library.dart';
 import 'package:nx2_flow_companion/nup/lz4b_repack.dart';
+import 'package:nx2_flow_companion/send/cut.dart';
 import 'package:nx2_flow_companion/send/send_folder.dart';
 
 import '../tool/ftp_test_server.dart';
@@ -249,17 +250,59 @@ void main() {
         for (final f in Directory(made).listSync(recursive: true).whereType<File>()) {
           f.copySync('$renamed${f.path.substring(made.length)}');
         }
-        await sendGameFolder(renamed, sink(), gamesFolder: kDefaultGames);
+        await sendGameFolder(GameFolder.read(renamed), sink(), gamesFolder: kDefaultGames);
         await check(card, '/nx2-flow/games/Sent Game');
-        await expectLater(sendGameFolder(renamed, sink(), gamesFolder: kDefaultGames), throwsA(isA<ExtractProblem>()));
+        await expectLater(
+          sendGameFolder(GameFolder.read(renamed), sink(), gamesFolder: kDefaultGames),
+          throwsA(isA<ExtractProblem>()),
+        );
         await check(card, '/nx2-flow/games/Sent Game');
         Directory('$card/nx2-flow/games/Sent Game').deleteSync(recursive: true);
         var asked = 0;
         await expectLater(
-          sendGameFolder(renamed, sink(), gamesFolder: kDefaultGames, cancelled: () => ++asked > 2),
+          sendGameFolder(GameFolder.read(renamed), sink(), gamesFolder: kDefaultGames, cancelled: () => ++asked > 2),
           throwsA(predicate((e) => '$e'.contains('stopped'))),
         );
-        expect(() => gameFolderFiles('$renamed/exefs'), throwsA(isA<ExtractProblem>()));
+        expect(() => GameFolder.read('$renamed/exefs'), throwsA(isA<ExtractProblem>()));
+        // its RomFS in parts: unpacked so, sent on as it is, joined again; a stopped one leaves nothing
+        Directory(made).deleteSync(recursive: true);
+        await writeGame(open(), sink(), gamesFolder: kDefaultGames, cut: true, partSize: 100000);
+        List<int> joined(String at) => [
+          for (var k = 0; File('$at/romfs.bin/${'$k'.padLeft(2, '0')}').existsSync(); k++)
+            ...File('$at/romfs.bin/${'$k'.padLeft(2, '0')}').readAsBytesSync(),
+        ];
+        expect(joined(made), image2);
+        expect(Directory('$made/romfs.bin').listSync().length, (image2.length + 99999) ~/ 100000);
+        expect(File('$made/exefs/main').readAsBytesSync(), exefs['main']);
+        final kept = GameFolder.read(made);
+        expect([kept.romfsSize, kept.romfs.length], [image2.length, (image2.length + 99999) ~/ 100000]);
+        expect(
+          (await LibraryScan(LocalCardFs(card)).scanAll(MenuConfig.parse(''))).map((g) => g.path),
+          contains('/nx2-flow/games/Made Up Game 2'),
+        );
+        final partsDir = '${tmp.path}/Cut Game';
+        for (final f in Directory(made).listSync(recursive: true).whereType<File>()) {
+          final to = File('$partsDir${f.path.substring(made.length)}');
+          to.parent.createSync(recursive: true);
+          f.copySync(to.path);
+        }
+        await sendGameFolder(GameFolder.read(partsDir), sink(), gamesFolder: kDefaultGames, cut: true, partSize: 70000);
+        expect(joined('$card/nx2-flow/games/Cut Game'), image2);
+        Directory('$card/nx2-flow/games/Cut Game').deleteSync(recursive: true);
+        await sendGameFolder(GameFolder.read(partsDir), sink(), gamesFolder: kDefaultGames);
+        await check(card, '/nx2-flow/games/Cut Game');
+        Directory('$card/nx2-flow/games/Cut Game').deleteSync(recursive: true);
+        Directory(made).deleteSync(recursive: true);
+        var cutCalls = 0;
+        await expectLater(
+          writeGame(open(), sink(), gamesFolder: kDefaultGames, cut: true, partSize: 100000, cancelled: () => ++cutCalls > 6),
+          throwsA(predicate((e) => '$e'.contains('stopped'))),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        expect(Directory('$card/nx2-flow/games').listSync(), isEmpty);
+        File('$partsDir/romfs.bin/01').deleteSync();
+        expect(() => GameFolder.read(partsDir), throwsA(isA<ExtractProblem>()));
+        await writeGame(open(), sink(), gamesFolder: kDefaultGames);
         // stopped halfway
         var calls = 0;
         await expectLater(
@@ -283,7 +326,7 @@ void main() {
     await ttx.start();
     await expectLater(
       writeGame(open(), TtxSink(TtxClient('127.0.0.1', port: ttx.port)), gamesFolder: kDefaultGames),
-      throwsA(predicate((e) => '$e'.contains('exFAT'))),
+      throwsA(predicate((e) => '$e'.contains('FAT32'))),
     );
     expect(Directory('$card/nx2-flow/games').listSync(), isEmpty);
     await ttx.stop();
@@ -329,6 +372,15 @@ void main() {
     final joined = Directory('${tmp.path}/joined')..createSync();
     final fromParts = await ExtractRun.start(job(parts: cut, keys: k.path, path: joined.path));
     expect(File('${await fromParts.result}/romfs.bin').readAsBytesSync(), image1);
+    // a card said to be FAT32, or not said
+    final small = ExtractJob(
+      parts: [src.path],
+      place: Place(ExtractTo.folder, path: joined.path),
+      cut: Cut.always,
+      partSize: 300000,
+    );
+    final inParts = await (await ExtractRun.start(small)).result;
+    expect(Directory('$inParts/romfs.bin').listSync().length, 3);
     // nobody answers; a stop
     final none = ExtractJob(
       parts: [src.path],

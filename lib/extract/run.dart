@@ -8,6 +8,7 @@ import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 
+import '../card/card_type.dart';
 import '../card/ftp_client.dart';
 import '../card/ttx_client.dart';
 import '../model/config.dart';
@@ -34,21 +35,35 @@ class Place {
 }
 
 class ExtractJob {
-  ExtractJob({required this.parts, this.update, this.keysPath, this.want = 0, required this.place});
+  ExtractJob({
+    required this.parts,
+    this.update,
+    this.keysPath,
+    this.want = 0,
+    required this.place,
+    this.cut = Cut.auto,
+    this.type = CardType.unknown,
+    this.partSize = kPartSize,
+  });
   final List<String> parts; // the game's file, or its parts in order
   final String? update; // its update's NSP
   final String? keysPath;
   final int want; // which game, of a dump that has more than one
   final Place place;
+  final Cut cut; // its RomFS, on a card of this type
+  final CardType type;
+  final int partSize;
 
   bool get isNup => isNupFile(parts.first);
 }
 
 /// A game folder sent as it is (send/send_folder.dart).
 class FolderJob {
-  FolderJob({required this.folder, required this.place});
+  FolderJob({required this.folder, required this.place, required this.cut, this.partSize = kPartSize});
   final String folder;
   final Place place;
+  final bool cut;
+  final int partSize;
 }
 
 /// A game's file sent as it is (send/send_game.dart).
@@ -152,12 +167,34 @@ class ExtractRun {
         );
       } else if (job is FolderJob) {
         final (sink, folder) = await sinkFor(job.place);
-        at = await sendGameFolder(job.folder, sink, gamesFolder: folder, cancelled: () => stop, onProgress: tell);
+        at = await sendGameFolder(
+          GameFolder.read(job.folder),
+          sink,
+          gamesFolder: folder,
+          cut: job.cut,
+          partSize: job.partSize,
+          cancelled: () => stop,
+          onProgress: tell,
+        );
       } else {
         final x = job as ExtractJob;
         game = openGame(x);
+        final cut = cutNeeded(x.cut, x.type, game.romfs?.size ?? 0);
+        if (cut == null) {
+          throw ExtractProblem(
+            'the game\'s files are ${game.romfs!.size >> 20} MB, and the card\'s type isn\'t known: say whether it is FAT32 or exFAT',
+          );
+        }
         final (sink, folder) = await sinkFor(x.place);
-        at = await writeGame(game, sink, gamesFolder: folder, cancelled: () => stop, onProgress: tell);
+        at = await writeGame(
+          game,
+          sink,
+          gamesFolder: folder,
+          cut: cut,
+          partSize: x.partSize,
+          cancelled: () => stop,
+          onProgress: tell,
+        );
       }
       to.send({'at': at});
     } catch (e) {

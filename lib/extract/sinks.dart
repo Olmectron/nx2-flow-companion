@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 import '../card/card_fs.dart';
 import '../card/ftp_client.dart';
 import '../card/ttx_client.dart';
+import '../send/cut.dart';
 import 'game.dart';
 import 'source.dart';
 
@@ -56,7 +57,9 @@ class LocalSink implements GameSink {
     RandomAccessFile? f;
     var n = 0;
     try {
-      f = File(p.joinAll([_work, ...rel.split('/')])).openSync(mode: FileMode.write);
+      final at = File(p.joinAll([_work, ...rel.split('/')]));
+      at.parent.createSync(recursive: true);
+      f = at.openSync(mode: FileMode.write);
       if (part.size >= 1 << 32) {
         // (a FAT32 drive takes no file of 4 GB: found out now and not at its end)
         try {
@@ -123,6 +126,7 @@ class FtpSink implements GameSink {
   @override
   Future<void> file(String rel, GamePart part, void Function(int) wrote) async {
     var n = 0;
+    await ftp.mkdirs(cardParent('$_work/$rel'));
     await ftp.store(
       '$_work/$rel',
       (send) => part.write((b) async {
@@ -132,11 +136,10 @@ class FtpSink implements GameSink {
       }),
     );
     if (n != part.size) throw ExtractProblem('$rel came out $n bytes for ${part.size}');
-    final got = (await ftp.list(cardParent('$_work/$rel'))).where((e) => e.name == cardName(rel)).firstOrNull;
+    final got = (await ftp.list(cardParent('$_work/$rel'))).where((e) => e.name == cardName('/$rel')).firstOrNull;
     if (got == null || got.size != part.size) {
       throw ExtractProblem(
-        '$rel isn\'t whole on the card (${got?.size ?? 0} bytes of ${part.size}): is it full, or FAT32? LayeredFS needs an '
-        'exFAT card',
+        '$rel isn\'t whole on the card (${got?.size ?? 0} bytes of ${part.size}): is it full, or FAT32? (a game\'s files can be sent in parts)',
       );
     }
   }
@@ -197,7 +200,7 @@ class TtxSink implements GameSink {
         if (e.name.startsWith('${cardName('/$rel')}.')) _sent.add(cardJoin(cardParent('/$rel'), e.name).substring(1));
       }
       throw ExtractProblem(
-        '$rel isn\'t one whole file on the card (it is FAT32, or menu.cfg\'s "split" is set): LayeredFS needs an exFAT card',
+        '$rel isn\'t one whole file on the card: it is FAT32 (a game\'s files can be sent in parts), or menu.cfg\'s "split" is set',
       );
     }
   }
@@ -220,8 +223,18 @@ class TtxSink implements GameSink {
           // (it never got there)
         }
       }
-      for (final d in ['$_into/exefs', _into]) {
-        await c.delete(d);
+      // (its folders, the innermost first)
+      final dirs = {
+        for (final rel in _sent)
+          if (rel.contains('/')) cardParent('$_into/$rel'),
+        '$_into/exefs',
+      };
+      for (final d in [...dirs, _into]) {
+        try {
+          await c.delete(d);
+        } on TtxProblem {
+          // (it was never made)
+        }
       }
     } finally {
       c.close();
@@ -237,6 +250,8 @@ Future<String> writeGame(
   GameImage game,
   GameSink sink, {
   required String gamesFolder,
+  bool cut = false,
+  int partSize = kPartSize,
   void Function(String stage, int done, int total)? onProgress,
   bool Function()? cancelled,
 }) async {
@@ -247,6 +262,7 @@ Future<String> writeGame(
   var ok = false;
   try {
     onProgress?.call(stage, 0, game.total);
+    final inParts = game.romfs != null && romfsPieces(game.romfs!.size, cut: cut, partSize: partSize).length > 1;
     await sink.begin(gamesFolder, [name, '$name [$id]']);
     Future<void> put(String rel, GamePart part) => sink.file(
       rel,
@@ -273,6 +289,12 @@ Future<String> writeGame(
     for (final e in game.modules.entries) {
       stage = 'The game\'s program: ${e.key}';
       final keep = e.key == 'main' || e.key == 'main.npdm' ? BytesBuilder() : null;
+      if (e.key == 'main' && inParts) {
+        // (it makes the folder a game: kept, and sent once the parts are all there)
+        await e.value.write((b) async => keep!.add(b));
+        kept[e.key] = keep!.takeBytes();
+        continue;
+      }
       await put(
         'exefs/${e.key}',
         GamePart(
@@ -295,8 +317,9 @@ Future<String> writeGame(
     final rom = game.romfs;
     if (rom != null) {
       stage = 'The game\'s files';
-      await put('romfs.bin', rom);
+      await putRomfs(rom, put, cut: cut, partSize: partSize);
     }
+    if (inParts) await small('exefs/main', kept['main'] ?? Uint8List(0));
     final at = await sink.finish();
     ok = true;
     onProgress?.call('Done', game.total, game.total);

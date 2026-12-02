@@ -10,6 +10,7 @@ import '../card/card_type.dart';
 import '../extract/nsp_game.dart';
 import '../extract/run.dart';
 import '../send/send_game.dart';
+import 'cut_box.dart';
 import 'destination.dart';
 import 'scope.dart';
 
@@ -18,6 +19,10 @@ class ExtractPage extends StatefulWidget {
   @override
   State<ExtractPage> createState() => _ExtractPageState();
 }
+
+const _tried =
+    'kaiHEN reads them as the one file (proven with three parts on a console; not tried on a FAT32 card yet). It needs a nx2-flow that '
+    'knows games kept so.';
 
 class _ExtractPageState extends State<ExtractPage> {
   List<String> parts = [];
@@ -28,6 +33,7 @@ class _ExtractPageState extends State<ExtractPage> {
   int want = 0;
 
   late final Destination dest;
+  Cut cut = Cut.auto;
 
   ExtractRun? run;
   bool working = false;
@@ -138,7 +144,15 @@ class _ExtractPageState extends State<ExtractPage> {
       ..start();
     try {
       final r = run = await ExtractRun.start(
-        ExtractJob(parts: parts, update: nup ? null : update, keysPath: nup ? null : keysPath, want: want, place: dest.place),
+        ExtractJob(
+          parts: parts,
+          update: nup ? null : update,
+          keysPath: nup ? null : keysPath,
+          want: want,
+          place: dest.place,
+          cut: cut,
+          type: dest.cardType,
+        ),
       );
       r.progress.listen((x) => mounted ? setState(() => at = x) : null);
       final where = await r.result;
@@ -181,9 +195,7 @@ class _ExtractPageState extends State<ExtractPage> {
           child: ListTile(
             leading: const Icon(Icons.layers_outlined),
             title: const Text('LayeredFS mode only'),
-            subtitle: const Text(
-              'Needs kaiHEN with LayeredFS and an exFAT card. For games you own, dumped from your own console or cards.',
-            ),
+            subtitle: const Text('Needs kaiHEN with LayeredFS. For games you own, dumped from your own console or cards.'),
           ),
         ),
         const SectionTitle('The game'),
@@ -302,14 +314,24 @@ class _ExtractPageState extends State<ExtractPage> {
         ],
         const SectionTitle('Where to'),
         _box(DestinationBox(d: dest, working: working, folderHint: 'The game\'s folder is made in it')),
-        if (dest.type == CardType.fat32)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              'This card is FAT32: a game whose files make one file of 4 GB or more can\'t be unpacked to it (LayeredFS needs exFAT).',
-              style: TextStyle(color: t.colorScheme.error),
-            ),
+        const SectionTitle('The game\'s files in parts'),
+        _box(
+          CutBox(
+            dest: dest,
+            cut: cut,
+            onCut: (k) => setState(() => cut = k),
+            working: working,
+            asks: cut == Cut.auto && !dest.typeKnown,
+            text: switch (cut) {
+              Cut.never => 'romfs.bin is one file, whatever its size. A FAT32 card takes none of 4 GB or more.',
+              Cut.always => 'romfs.bin in parts of up to 4 GB (romfs.bin/00 and on), when it is larger than one. $_tried',
+              Cut.auto =>
+                dest.cardType == CardType.fat32
+                    ? 'This card is FAT32: a romfs.bin of 4 GB or more goes in parts (romfs.bin/00 and on). $_tried'
+                    : 'romfs.bin is one file; on a FAT32 card, one of 4 GB or more goes in parts.',
+            },
           ),
+        ),
         const SizedBox(height: 16),
         Wrap(
           spacing: 12,

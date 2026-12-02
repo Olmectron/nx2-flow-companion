@@ -47,7 +47,8 @@ needs internet access:
   `romfs.bin`, `info.txt`...), as the menu makes it on the console. It goes to an SD card's drive, the console's FTP program,
   nx2-flow's own receiver (its Transfer screen, port 28302) or a folder, sent as it is unpacked. A NUP needs no keys; an NSP or
   XCI asks for your console's `prod.keys`, which is read where it is and never copied or sent (only its place is remembered).
-  An update's NSP can be put in, and a dump of several games asks which. Needs an exFAT card. Not read: sparse RomFS, NCA2, and
+  An update's NSP can be put in, and a dump of several games asks which. On a FAT32 card a `romfs.bin` of 4 GB or more goes in parts (`romfs.bin/00`, `01`, ...), which
+  kaiHEN reads as the one file (not tried on a FAT32 card yet). Not read: sparse RomFS, NCA2, and
   tickets tied to one console, as in the menu.
 - **Compress NUP**: repacks a NUP container on this computer as LZ4B (NUP codec 2: 64 KiB LZ4 blocks the game loader
   reads a piece at a time), as hellmew's `nup_compress_lz4b.py` does, without Python: ExeFS, small and incompressible

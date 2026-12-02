@@ -30,6 +30,7 @@ class Destination extends ChangeNotifier {
   ExtractTo _to = ExtractTo.card;
   ExtractTo get to => _to;
   set to(ExtractTo v) {
+    if (v != _to) _said = CardType.unknown; // (what was said was of the other place's card)
     _to = v;
     _changed();
   }
@@ -43,6 +44,17 @@ class Destination extends ChangeNotifier {
   /// The type of the card in this computer, as the computer says it. Over the network nothing says it.
   CardType type = CardType.unknown;
   String? _typeOf;
+
+  /// What the user says it is, where nothing else does.
+  CardType _said = CardType.unknown;
+  CardType get said => _said;
+  set said(CardType v) {
+    _said = v;
+    _changed();
+  }
+
+  bool get typeKnown => local != null && type != CardType.unknown;
+  CardType get cardType => typeKnown ? type : _said;
 
   void _changed() {
     if (_gone) return;

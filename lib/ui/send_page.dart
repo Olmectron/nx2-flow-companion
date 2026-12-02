@@ -11,6 +11,7 @@ import '../extract/run.dart';
 import '../extract/source.dart';
 import '../send/send_folder.dart';
 import '../send/send_game.dart';
+import 'cut_box.dart';
 import 'destination.dart';
 import 'scope.dart';
 
@@ -26,7 +27,6 @@ class _SendPageState extends State<SendPage> {
   String name = '';
   int size = 0;
   Cut split = Cut.auto;
-  CardType said = CardType.unknown; // what the user says the card is, where nothing else does
   late final Destination dest;
 
   ExtractRun? run;
@@ -43,15 +43,7 @@ class _SendPageState extends State<SendPage> {
     dest = Destination(AppScope.read(context))..addListener(_redraw);
   }
 
-  ExtractTo? saidOf;
-  void _redraw() {
-    if (!mounted) return;
-    setState(() {
-      // (what was said is of the card of the place it was said for)
-      if (saidOf != dest.to) said = CardType.unknown;
-      saidOf = dest.to;
-    });
-  }
+  void _redraw() => mounted ? setState(() {}) : null;
 
   @override
   void dispose() {
@@ -98,12 +90,12 @@ class _SendPageState extends State<SendPage> {
     final d = await getDirectoryPath();
     if (d == null || !mounted) return;
     try {
-      final files = gameFolderFiles(d);
+      final game = GameFolder.read(d);
       setState(() {
         folder = d;
         parts = [];
         name = p.basename(d);
-        size = files['romfs.bin']!;
+        size = game.romfsSize;
         done = problem = null;
       });
     } on FileSystemException catch (e) {
@@ -113,10 +105,28 @@ class _SendPageState extends State<SendPage> {
     }
   }
 
-  CardType get type => dest.local != null && dest.type != CardType.unknown ? dest.type : said;
+  CardType get type => dest.cardType;
 
   /// Whether it will be cut; null when that has to be told first.
-  bool? get cut => dest.to == ExtractTo.receiver && split == Cut.auto ? false : cutNeeded(split, type, size);
+  bool? get cut => folder == null && dest.to == ExtractTo.receiver && split == Cut.auto ? false : cutNeeded(split, type, size);
+
+  bool get asks => split == Cut.auto && cut == null;
+
+  String get folderPlan {
+    final c = cut;
+    if (c == null) return 'Its romfs.bin is 4 GB or more: say what the card is, or choose how to send it.';
+    final n = c ? (size + kPartSize - 1) ~/ kPartSize : 1;
+    if (n > kMostParts) return 'Its romfs.bin would be $n parts, and kaiHEN reads $kMostParts at most.';
+    if (n > 1) {
+      return 'Its romfs.bin in $n parts (romfs.bin/00 and on)${split == Cut.auto ? ', because the card is FAT32' : ''}. kaiHEN reads them as '
+          'the one file; not tried on a FAT32 card yet.';
+    }
+    if (split == Cut.always) return 'Its romfs.bin whole: it is too small to need parts.';
+    if (split == Cut.never && type == CardType.fat32 && size >= kTooLarge) {
+      return 'Its romfs.bin whole, which a FAT32 card doesn\'t take.';
+    }
+    return 'Its romfs.bin whole.';
+  }
 
   String get plan {
     final c = cut;
@@ -137,7 +147,7 @@ class _SendPageState extends State<SendPage> {
   }
 
   bool get can {
-    if (folder != null) return !working && dest.given && !(dest.type == CardType.fat32 && size >= kTooLarge);
+    if (folder != null) return !working && dest.given && cut != null && !(cut! && size > kPartSize * kMostParts);
     final c = cut;
     return !working &&
         parts.isNotEmpty &&
@@ -166,7 +176,7 @@ class _SendPageState extends State<SendPage> {
     try {
       final from = folder;
       final r = run = from != null
-          ? await ExtractRun.sendFolder(FolderJob(folder: from, place: dest.place))
+          ? await ExtractRun.sendFolder(FolderJob(folder: from, place: dest.place, cut: cut!))
           : await ExtractRun.send(SendJob(parts: parts, name: name, cut: cut!, place: dest.place));
       r.progress.listen((x) => mounted ? setState(() => at = x) : null);
       final where = await r.result;
@@ -191,11 +201,6 @@ class _SendPageState extends State<SendPage> {
     final t = Theme.of(context);
     final a = at;
     final speed = a != null && clock.elapsedMilliseconds > 1000 ? a.done / 1048.576 / clock.elapsedMilliseconds : 0.0;
-    final asks =
-        split == Cut.auto &&
-        size >= kTooLarge &&
-        dest.to != ExtractTo.receiver &&
-        (dest.local == null || dest.type == CardType.unknown);
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
@@ -236,8 +241,6 @@ class _SendPageState extends State<SendPage> {
                 const SizedBox(height: 12),
                 Text(folder!),
                 Text('Its romfs.bin: ${humanSize(size)}', style: t.textTheme.bodySmall),
-                if (size >= kTooLarge)
-                  Text('Its romfs.bin is 4 GB or more: it needs an exFAT card.', style: TextStyle(color: t.colorScheme.error)),
               ],
               if (parts.isNotEmpty) ...[
                 const SizedBox(height: 12),
@@ -249,58 +252,23 @@ class _SendPageState extends State<SendPage> {
         ),
         const SectionTitle('Where to'),
         _box(DestinationBox(d: dest, working: working, folderHint: 'The file is put in it')),
-        if (folder == null) ...[
-          const SectionTitle('In parts'),
-          _box(
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final (k, label) in const [
-                      (Cut.auto, 'As the card needs'),
-                      (Cut.always, 'Always in parts'),
-                      (Cut.never, 'Whole'),
-                    ])
-                      ChoiceChip(
-                        label: Text(label),
-                        selected: split == k,
-                        onSelected: working || (k == Cut.always && parts.isNotEmpty && !nup)
-                            ? null
-                            : (_) => setState(() => split = k),
-                      ),
-                  ],
-                ),
-                if (asks) ...[
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      const Text('The card\'s type isn\'t known. It is:'),
-                      for (final k in const [CardType.fat32, CardType.exfat])
-                        ChoiceChip(
-                          label: Text(k.label),
-                          selected: said == k,
-                          onSelected: working ? null : (_) => setState(() => said = k),
-                        ),
-                    ],
-                  ),
-                ],
-                const SizedBox(height: 12),
-                Text(
-                  parts.isEmpty
-                      ? 'A FAT32 card takes no file of 4 GB or more: a NUP that large goes in parts there, by itself when the card\'s type is known.'
-                      : plan,
-                  style: t.textTheme.bodyMedium,
-                ),
-              ],
-            ),
+        const SectionTitle('In parts'),
+        _box(
+          CutBox(
+            dest: dest,
+            cut: split,
+            onCut: (k) => setState(() => split = k),
+            working: working,
+            canForce: folder != null || parts.isEmpty || nup,
+            asks: asks && (folder != null || parts.isNotEmpty),
+            text: folder != null
+                ? folderPlan
+                : parts.isEmpty
+                ? 'A FAT32 card takes no file of 4 GB or more: a NUP that large, or a game folder\'s romfs.bin, goes in parts there, by '
+                      'itself when the card\'s type is known.'
+                : plan,
           ),
-        ],
+        ),
         const SizedBox(height: 16),
         Wrap(
           spacing: 12,

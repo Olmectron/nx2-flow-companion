@@ -10,16 +10,12 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 
 import '../card/card_fs.dart';
-import '../card/card_type.dart';
 import '../card/ftp_client.dart';
 import '../card/ttx_client.dart';
 import '../extract/source.dart';
+import 'cut.dart';
 
-const kTooLarge = 1 << 32; // what a FAT32 card can't hold in one file
-const kPartSize = 0xFFFF0000; // nx2-flow's own receiver's: the most under 4 GB that is a whole number of any card's clusters
-const kMostParts = 64;
-
-enum Cut { auto, always, never }
+export 'cut.dart';
 
 /// Files given as one game's parts, in their order: by the number in their names, not by its digits.
 List<String> sortParts(List<String> paths) {
@@ -81,20 +77,6 @@ List<SendPiece> planPieces(String name, int size, {required bool parts, int part
       SendPiece('$name.${'${k + 1}'.padLeft(3, '0')}', k * partSize, min(partSize, size - k * partSize)),
   ];
 }
-
-/// Whether it is to be cut, told by what was asked and the card's type. Null: it can't be told, and has to be asked.
-bool? cutNeeded(Cut asked, CardType type, int size) => switch (asked) {
-  Cut.always => true,
-  Cut.never => false,
-  Cut.auto =>
-    size < kTooLarge
-        ? false
-        : switch (type) {
-            CardType.fat32 => true,
-            CardType.exfat || CardType.other => false,
-            CardType.unknown => null,
-          },
-};
 
 /// A folder of the card's (or of this computer's) that files are put in.
 abstract class SendTarget {
