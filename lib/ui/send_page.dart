@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import '../card/card_type.dart';
 import '../extract/run.dart';
 import '../extract/source.dart';
+import '../send/send_folder.dart';
 import '../send/send_game.dart';
 import 'destination.dart';
 import 'scope.dart';
@@ -21,6 +22,7 @@ class SendPage extends StatefulWidget {
 
 class _SendPageState extends State<SendPage> {
   List<String> parts = [];
+  String? folder; // (a game folder, in place of a file)
   String name = '';
   int size = 0;
   Cut split = Cut.auto;
@@ -77,6 +79,7 @@ class _SendPageState extends State<SendPage> {
       final n = wholeName(got.first, ending), length = src.length;
       setState(() {
         parts = got;
+        folder = null;
         name = n;
         size = length;
         done = problem = null;
@@ -88,6 +91,25 @@ class _SendPageState extends State<SendPage> {
       toast(context, '$e', error: true);
     } finally {
       src?.close();
+    }
+  }
+
+  Future<void> _pickFolder() async {
+    final d = await getDirectoryPath();
+    if (d == null || !mounted) return;
+    try {
+      final files = gameFolderFiles(d);
+      setState(() {
+        folder = d;
+        parts = [];
+        name = p.basename(d);
+        size = files['romfs.bin']!;
+        done = problem = null;
+      });
+    } on FileSystemException catch (e) {
+      toast(context, e.message, error: true);
+    } on ExtractProblem catch (e) {
+      toast(context, '$e', error: true);
     }
   }
 
@@ -115,6 +137,7 @@ class _SendPageState extends State<SendPage> {
   }
 
   bool get can {
+    if (folder != null) return !working && dest.given && !(dest.type == CardType.fat32 && size >= kTooLarge);
     final c = cut;
     return !working &&
         parts.isNotEmpty &&
@@ -141,7 +164,10 @@ class _SendPageState extends State<SendPage> {
       ..reset()
       ..start();
     try {
-      final r = run = await ExtractRun.send(SendJob(parts: parts, name: name, cut: cut!, place: dest.place));
+      final from = folder;
+      final r = run = from != null
+          ? await ExtractRun.sendFolder(FolderJob(folder: from, place: dest.place))
+          : await ExtractRun.send(SendJob(parts: parts, name: name, cut: cut!, place: dest.place));
       r.progress.listen((x) => mounted ? setState(() => at = x) : null);
       final where = await r.result;
       if (mounted) setState(() => done = where);
@@ -173,10 +199,10 @@ class _SendPageState extends State<SendPage> {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        Text('Send a game\'s file', style: t.textTheme.headlineSmall),
+        Text('Send a game to the card', style: t.textTheme.headlineSmall),
         const SizedBox(height: 4),
         Text(
-          'Puts a NUP, NSP or XCI in the menu\'s games folder as it is. A NUP runs with the game loader; an NSP or XCI is unpacked for '
+          'Puts a NUP, NSP or XCI, or a game folder already unpacked, in the menu\'s games folder (the one menu.cfg names), ready to be listed. A NUP runs with the game loader; an NSP or XCI is unpacked for '
           'LayeredFS by the menu (or here, on the Unpack page). The file you give isn\'t changed, and nothing on the card is written over.',
           style: t.textTheme.bodyMedium,
         ),
@@ -199,8 +225,20 @@ class _SendPageState extends State<SendPage> {
                     icon: const Icon(Icons.library_add_outlined),
                     label: const Text('One in parts…'),
                   ),
+                  OutlinedButton.icon(
+                    onPressed: working ? null : _pickFolder,
+                    icon: const Icon(Icons.folder_outlined),
+                    label: const Text('A game folder (LayeredFS)…'),
+                  ),
                 ],
               ),
+              if (folder != null) ...[
+                const SizedBox(height: 12),
+                Text(folder!),
+                Text('Its romfs.bin: ${humanSize(size)}', style: t.textTheme.bodySmall),
+                if (size >= kTooLarge)
+                  Text('Its romfs.bin is 4 GB or more: it needs an exFAT card.', style: TextStyle(color: t.colorScheme.error)),
+              ],
               if (parts.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Text(parts.length == 1 ? parts.first : '${parts.length} parts: ${parts.map(p.basename).join(', ')}'),
@@ -211,56 +249,58 @@ class _SendPageState extends State<SendPage> {
         ),
         const SectionTitle('Where to'),
         _box(DestinationBox(d: dest, working: working, folderHint: 'The file is put in it')),
-        const SectionTitle('In parts'),
-        _box(
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final (k, label) in const [
-                    (Cut.auto, 'As the card needs'),
-                    (Cut.always, 'Always in parts'),
-                    (Cut.never, 'Whole'),
-                  ])
-                    ChoiceChip(
-                      label: Text(label),
-                      selected: split == k,
-                      onSelected: working || (k == Cut.always && parts.isNotEmpty && !nup)
-                          ? null
-                          : (_) => setState(() => split = k),
-                    ),
-                ],
-              ),
-              if (asks) ...[
-                const SizedBox(height: 12),
+        if (folder == null) ...[
+          const SectionTitle('In parts'),
+          _box(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    const Text('The card\'s type isn\'t known. It is:'),
-                    for (final k in const [CardType.fat32, CardType.exfat])
+                    for (final (k, label) in const [
+                      (Cut.auto, 'As the card needs'),
+                      (Cut.always, 'Always in parts'),
+                      (Cut.never, 'Whole'),
+                    ])
                       ChoiceChip(
-                        label: Text(k.label),
-                        selected: said == k,
-                        onSelected: working ? null : (_) => setState(() => said = k),
+                        label: Text(label),
+                        selected: split == k,
+                        onSelected: working || (k == Cut.always && parts.isNotEmpty && !nup)
+                            ? null
+                            : (_) => setState(() => split = k),
                       ),
                   ],
                 ),
+                if (asks) ...[
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      const Text('The card\'s type isn\'t known. It is:'),
+                      for (final k in const [CardType.fat32, CardType.exfat])
+                        ChoiceChip(
+                          label: Text(k.label),
+                          selected: said == k,
+                          onSelected: working ? null : (_) => setState(() => said = k),
+                        ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 12),
+                Text(
+                  parts.isEmpty
+                      ? 'A FAT32 card takes no file of 4 GB or more: a NUP that large goes in parts there, by itself when the card\'s type is known.'
+                      : plan,
+                  style: t.textTheme.bodyMedium,
+                ),
               ],
-              const SizedBox(height: 12),
-              Text(
-                parts.isEmpty
-                    ? 'A FAT32 card takes no file of 4 GB or more: a NUP that large goes in parts there, by itself when the card\'s type is known.'
-                    : plan,
-                style: t.textTheme.bodyMedium,
-              ),
-            ],
+            ),
           ),
-        ),
+        ],
         const SizedBox(height: 16),
         Wrap(
           spacing: 12,

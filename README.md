@@ -39,7 +39,7 @@ needs internet access:
   SteamGridDB picture.
 - **Menu settings** (`/nx2-flow/menu.cfg`): style, endless shelf, covers, cases, theme, renderer, sounds and music
   levels, games folder, how games start. Keys the companion doesn't know are kept.
-- **Send a game**: a NUP, NSP or XCI put in the menu's games folder as it is (SD card, FTP, nx2-flow's receiver or a folder),
+- **Send a game**: a NUP, NSP or XCI, or a game folder already unpacked, put in the menu's games folder as it is (SD card, FTP, nx2-flow's receiver or a folder),
   joined when it is in parts. A NUP of 4 GB or more goes in parts (`Game.nup.001`, ... of 4,294,901,760 bytes) to a FAT32 card by
   itself, or whenever asked. An inserted card's type is the one the computer says; over the network it isn't known, and is asked
   when it matters. An NSP or XCI goes whole only: the menu doesn't read them in parts.

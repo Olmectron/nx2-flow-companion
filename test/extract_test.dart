@@ -17,6 +17,7 @@ import 'package:nx2_flow_companion/extract/zstd.dart';
 import 'package:nx2_flow_companion/model/config.dart';
 import 'package:nx2_flow_companion/model/library.dart';
 import 'package:nx2_flow_companion/nup/lz4b_repack.dart';
+import 'package:nx2_flow_companion/send/send_folder.dart';
 
 import '../tool/ftp_test_server.dart';
 import '../tool/ttx_test_server.dart';
@@ -241,6 +242,24 @@ void main() {
         await check(card, '/nx2-flow/games/Made Up Game 2 [$id]');
         await expectLater(writeGame(open(), sink(), gamesFolder: kDefaultGames), throwsA(isA<ExtractProblem>()));
         Directory('$card/nx2-flow/games/Made Up Game 2 [$id]').deleteSync(recursive: true);
+        // the game folder itself, sent from this computer to another card; not where it is already, nor one that isn't a game
+        final made = '$card/nx2-flow/games/Made Up Game 2';
+        final renamed = '${tmp.path}/Sent Game';
+        Directory('$renamed/exefs').createSync(recursive: true);
+        for (final f in Directory(made).listSync(recursive: true).whereType<File>()) {
+          f.copySync('$renamed${f.path.substring(made.length)}');
+        }
+        await sendGameFolder(renamed, sink(), gamesFolder: kDefaultGames);
+        await check(card, '/nx2-flow/games/Sent Game');
+        await expectLater(sendGameFolder(renamed, sink(), gamesFolder: kDefaultGames), throwsA(isA<ExtractProblem>()));
+        await check(card, '/nx2-flow/games/Sent Game');
+        Directory('$card/nx2-flow/games/Sent Game').deleteSync(recursive: true);
+        var asked = 0;
+        await expectLater(
+          sendGameFolder(renamed, sink(), gamesFolder: kDefaultGames, cancelled: () => ++asked > 2),
+          throwsA(predicate((e) => '$e'.contains('stopped'))),
+        );
+        expect(() => gameFolderFiles('$renamed/exefs'), throwsA(isA<ExtractProblem>()));
         // stopped halfway
         var calls = 0;
         await expectLater(

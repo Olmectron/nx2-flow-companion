@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 import '../card/ftp_client.dart';
 import '../card/ttx_client.dart';
 import '../model/config.dart';
+import '../send/send_folder.dart';
 import '../send/send_game.dart';
 import 'game.dart';
 import 'nsp_game.dart';
@@ -41,6 +42,13 @@ class ExtractJob {
   final Place place;
 
   bool get isNup => isNupFile(parts.first);
+}
+
+/// A game folder sent as it is (send/send_folder.dart).
+class FolderJob {
+  FolderJob({required this.folder, required this.place});
+  final String folder;
+  final Place place;
 }
 
 /// A game's file sent as it is (send/send_game.dart).
@@ -88,6 +96,7 @@ class ExtractRun {
 
   static Future<ExtractRun> start(ExtractJob job) => _start(job);
   static Future<ExtractRun> send(SendJob job) => _start(job);
+  static Future<ExtractRun> sendFolder(FolderJob job) => _start(job);
 
   static Future<ExtractRun> _start(Object job) async {
     final from = ReceivePort();
@@ -141,6 +150,9 @@ class ExtractRun {
           cancelled: () => stop,
           onProgress: tell,
         );
+      } else if (job is FolderJob) {
+        final (sink, folder) = await sinkFor(job.place);
+        at = await sendGameFolder(job.folder, sink, gamesFolder: folder, cancelled: () => stop, onProgress: tell);
       } else {
         final x = job as ExtractJob;
         game = openGame(x);
