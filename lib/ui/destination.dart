@@ -1,5 +1,6 @@
 // Where a game goes: an SD card's drive, the console's FTP program, nx2-flow's own receiver, or a folder of this computer.
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
@@ -7,8 +8,12 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../card/card_type.dart';
+import '../card/console_card.dart';
 import '../card/drives.dart';
 import '../extract/run.dart';
+
+/// What asking the console for its card's type came to.
+enum Asked { no, asking, silent, answered }
 
 class Destination extends ChangeNotifier {
   Destination(AppState s) {
@@ -17,7 +22,7 @@ class Destination extends ChangeNotifier {
     ftp.text = host.isEmpty ? '' : '$host:${s.prefs.get('ftpPort', 5000)}';
     ftpUser.text = s.prefs.get('ftpUser', '');
     receiver.text = s.prefs.get('receiverHost', host);
-    for (final c in [card, folder, ftp, receiver]) {
+    for (final c in [card, folder, ftp, ftpUser, ftpPassword, receiver]) {
       c.addListener(_changed);
     }
     findCards().then((f) {
@@ -41,9 +46,11 @@ class Destination extends ChangeNotifier {
   List<FoundCard> found = [];
   bool _gone = false;
 
-  /// The type of the card in this computer, as the computer says it. Over the network nothing says it.
+  /// The card's type, as this computer says it of one put in it, and nx2-flow of the console's.
   CardType type = CardType.unknown;
-  String? _typeOf;
+  Object? _typeOf; // (what it is the type of)
+  Asked asked = Asked.no;
+  Timer? _wait;
 
   /// What the user says it is, where nothing else does.
   CardType _said = CardType.unknown;
@@ -53,7 +60,7 @@ class Destination extends ChangeNotifier {
     _changed();
   }
 
-  bool get typeKnown => local != null && type != CardType.unknown;
+  bool get typeKnown => type != CardType.unknown;
   CardType get cardType => typeKnown ? type : _said;
 
   void _changed() {
@@ -62,17 +69,52 @@ class Destination extends ChangeNotifier {
     notifyListeners();
   }
 
+  Object get _what => local ?? (to, address, ftpUser.text, ftpPassword.text);
+
   Future<void> _look() async {
-    final path = local;
-    if (path == _typeOf) return;
-    _typeOf = path;
+    final what = _what;
+    if (what == _typeOf) return;
+    _typeOf = what;
+    _wait?.cancel();
     type = CardType.unknown;
-    if (path == null || path.isEmpty) return;
-    final t = await cardTypeOf(path);
-    if (_gone || path != _typeOf) return;
+    asked = Asked.no;
+    if (!given) return;
+    if (local == null) {
+      // (not at each letter of an address)
+      _wait = Timer(const Duration(milliseconds: 1200), ask);
+      return;
+    }
+    final t = await cardTypeOf(local!);
+    if (_gone || what != _typeOf) return;
     type = t;
     notifyListeners();
   }
+
+  /// Asks the console what its card is (again).
+  Future<void> ask() async {
+    _wait?.cancel();
+    if (_gone || local != null || !given) return;
+    final what = _typeOf = _what;
+    final (host, port) = address;
+    type = CardType.unknown;
+    asked = Asked.asking;
+    notifyListeners();
+    final t = to == ExtractTo.ftp ? await ftpCardType(place.ftp(wait: 4)) : await receiverCardType(host, port);
+    if (_gone || what != _typeOf) return;
+    type = t ?? CardType.unknown;
+    asked = t == null ? Asked.silent : Asked.answered;
+    notifyListeners();
+  }
+
+  /// What is known of the console's card, in words.
+  String get consoleCard => switch (asked) {
+    Asked.no => 'Card type: not known yet.',
+    Asked.asking => 'Card type: asking the console…',
+    Asked.silent => 'Card type: not known (nothing answers there).',
+    Asked.answered when !typeKnown => 'Card type: not known (this nx2-flow doesn\'t say it).',
+    Asked.answered =>
+      to == ExtractTo.ftp ? 'Card type: ${type.label}, as nx2-flow last saw it.' : 'Card type: ${type.label}, as nx2-flow says.',
+  };
 
   /// The drive or folder of this computer, when it is one.
   String? get local => switch (to) {
@@ -106,6 +148,7 @@ class Destination extends ChangeNotifier {
   @override
   void dispose() {
     _gone = true;
+    _wait?.cancel();
     for (final c in [card, folder, ftp, ftpUser, ftpPassword, receiver]) {
       c.dispose();
     }
@@ -124,6 +167,18 @@ class DestinationBox extends StatelessWidget {
     enabled: !working,
     obscureText: hidden,
     decoration: InputDecoration(labelText: label, hintText: hint, border: const OutlineInputBorder(), isDense: true),
+  );
+
+  Widget _cardRow(TextStyle? small) => Row(
+    children: [
+      Flexible(child: Text(d.consoleCard, style: small)),
+      IconButton(
+        onPressed: working || d.asked == Asked.asking || !d.given ? null : d.ask,
+        icon: const Icon(Icons.refresh, size: 18),
+        tooltip: 'Ask the console again',
+        visualDensity: VisualDensity.compact,
+      ),
+    ],
   );
 
   Widget _dirRow(TextEditingController c, String label, String hint) => Row(
@@ -211,7 +266,7 @@ class DestinationBox extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 4),
-                Text('Card type: not known (FTP doesn\'t say it).', style: small),
+                _cardRow(small),
               ],
             ),
             ExtractTo.receiver => Column(
@@ -221,9 +276,10 @@ class DestinationBox extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   'Open nx2-flow\'s Transfer screen on the console (the signal button, or Settings > Receive files from a computer) and '
-                  'leave it open until this ends: it shows the address. Card type: not known (the console doesn\'t say it).',
+                  'leave it open until this ends: it shows the address.',
                   style: small,
                 ),
+                _cardRow(small),
               ],
             ),
           },

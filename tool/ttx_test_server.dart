@@ -8,7 +8,8 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart' show getCrc32;
 
 class TtxTestServer {
-  TtxTestServer(this.root, {this.splitOver});
+  TtxTestServer(this.root, {this.splitOver, this.fs});
+  String? fs; // the card's type it tells
   final String root;
   final int? splitOver; // a larger file is written in parts, as on a FAT32 card
   ServerSocket? _server;
@@ -49,7 +50,7 @@ class TtxTestServer {
       final local = '$root$path';
       switch (head[4]) {
         case 0:
-          final name = utf8.encode('nx2-flow test switch2');
+          final name = utf8.encode('nx2-flow test switch2${fs == null ? '' : ' fs=$fs'}');
           s.add([0, ...num(1 << 33, 8), ...num(1 << 34, 8), ...num(name.length, 2), ...name]);
         case 1:
           if (!Directory(local).existsSync()) {

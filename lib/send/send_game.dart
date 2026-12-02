@@ -1,6 +1,6 @@
-// A game's file (NUP, NSP, XCI) put in the card's games folder as it is: whole, joined from its parts, or, a NUP, cut in parts
-// (Game.nup.001, .002, ...: loader/runtime/nupparts.h, which the menu and the game loader read as the one file). Nothing that
-// is there is written over, and what couldn't be finished is taken away.
+// A game's file (NUP, NSP, XCI) put in the card's games folder as it is: whole, joined from its parts, or cut in parts
+// (Game.nup.001, Game.nsp.001, ...: loader/runtime/nupparts.h, read as the one file). Nothing that is there is written over, and
+// what couldn't be finished is taken away.
 
 import 'dart:async';
 import 'dart:io';
@@ -66,11 +66,6 @@ class SendPiece {
 List<SendPiece> planPieces(String name, int size, {required bool parts, int partSize = kPartSize}) {
   final n = (size + partSize - 1) ~/ partSize;
   if (!parts || n < 2) return [SendPiece(name, 0, size)];
-  if (!name.toLowerCase().endsWith('.nup')) {
-    throw ExtractProblem(
-      'an NSP or XCI file can\'t be sent in parts yet: the menu doesn\'t read them so. It needs an exFAT card',
-    );
-  }
   if (n > kMostParts) throw ExtractProblem('it would be $n parts, and the menu reads $kMostParts at most');
   return [
     for (var k = 0; k < n; k++)
@@ -180,7 +175,7 @@ class FtpTarget extends SendTarget {
     final got = (await list()).where((e) => e.name == cardName(at)).firstOrNull;
     if (got == null || got.size != piece.size) {
       throw ExtractProblem(
-        '${piece.name} isn\'t whole on the card (${got?.size ?? 0} bytes of ${piece.size}): is it full, or FAT32? A NUP can be sent in parts',
+        '${piece.name} isn\'t whole on the card (${got?.size ?? 0} bytes of ${piece.size}): is it full, or FAT32? It can be sent in parts',
       );
     }
   }
@@ -233,17 +228,13 @@ class TtxTarget extends SendTarget {
     await ttx.put(cardJoin(folder, piece.name), piece.size, body);
     final there = await list();
     if (there.any((e) => e.name == piece.name && e.size == piece.size)) return;
-    // (its card wouldn't have it whole: it is there in parts, which are the file only for a NUP, and once)
+    // (its card wouldn't have it whole: it is there in parts, which are the file only when cut once)
     final cut = there.where((e) => RegExp('^${RegExp.escape(piece.name)}\\.\\d{3}\$').hasMatch(e.name)).toList();
     _extra.addAll(cut.map((e) => e.name));
     final whole = cut.fold(0, (a, e) => a + e.size) == piece.size;
     if (!whole) throw ExtractProblem('${piece.name} isn\'t whole on the card');
-    if (!piece.name.toLowerCase().endsWith('.nup')) {
-      throw ExtractProblem(
-        piece.name.toLowerCase().contains('.nup.')
-            ? 'the console cut ${piece.name} again (menu.cfg\'s "split"): send it whole, and it cuts it itself'
-            : 'the console could keep ${piece.name} only in parts, which the menu doesn\'t read yet: it needs an exFAT card',
-      );
+    if (RegExp(r'\.\d{3}$').hasMatch(piece.name)) {
+      throw ExtractProblem('the console cut ${piece.name} again (menu.cfg\'s "split"): send it whole, and it cuts it itself');
     }
   }
 

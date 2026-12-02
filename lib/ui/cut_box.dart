@@ -15,7 +15,6 @@ class CutBox extends StatelessWidget {
     required this.working,
     required this.asks,
     required this.text,
-    this.canForce = true,
   });
   final Destination dest;
   final Cut cut;
@@ -23,7 +22,6 @@ class CutBox extends StatelessWidget {
   final bool working;
   final bool asks; // the card's type has to be told
   final String text;
-  final bool canForce;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -34,11 +32,7 @@ class CutBox extends StatelessWidget {
         runSpacing: 8,
         children: [
           for (final (k, label) in const [(Cut.auto, 'As the card needs'), (Cut.always, 'Always in parts'), (Cut.never, 'Whole')])
-            ChoiceChip(
-              label: Text(label),
-              selected: cut == k,
-              onSelected: working || (k == Cut.always && !canForce) ? null : (_) => onCut(k),
-            ),
+            ChoiceChip(label: Text(label), selected: cut == k, onSelected: working ? null : (_) => onCut(k)),
         ],
       ),
       if (asks) ...[

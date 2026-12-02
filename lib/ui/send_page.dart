@@ -1,4 +1,4 @@
-// A game's file sent to the card as it is: whole, joined from its parts, or a NUP cut in parts for a FAT32 card.
+// A game's file sent to the card as it is: whole, joined from its parts, or cut in parts for a FAT32 card.
 
 import 'dart:io';
 
@@ -13,6 +13,7 @@ import '../send/send_folder.dart';
 import '../send/send_game.dart';
 import 'cut_box.dart';
 import 'destination.dart';
+import 'keys_box.dart';
 import 'scope.dart';
 
 class SendPage extends StatefulWidget {
@@ -27,6 +28,7 @@ class _SendPageState extends State<SendPage> {
   String name = '';
   int size = 0;
   Cut split = Cut.auto;
+  String? keysPath;
   late final Destination dest;
 
   ExtractRun? run;
@@ -40,7 +42,9 @@ class _SendPageState extends State<SendPage> {
   @override
   void initState() {
     super.initState();
-    dest = Destination(AppScope.read(context))..addListener(_redraw);
+    final s = AppScope.read(context);
+    dest = Destination(s)..addListener(_redraw);
+    keysPath = keysChosen(s);
   }
 
   void _redraw() => mounted ? setState(() {}) : null;
@@ -75,7 +79,6 @@ class _SendPageState extends State<SendPage> {
         name = n;
         size = length;
         done = problem = null;
-        if (!nup) split = Cut.auto;
       });
     } on FileSystemException catch (e) {
       toast(context, e.message, error: true);
@@ -131,30 +134,27 @@ class _SendPageState extends State<SendPage> {
   String get plan {
     final c = cut;
     if (c == null) return 'It is 4 GB or more: say what the card is, or choose how to send it.';
-    if (c && !nup) return 'It can\'t go on a FAT32 card: the menu doesn\'t read an NSP or XCI in parts yet.';
     final n = c ? (size + kPartSize - 1) ~/ kPartSize : 1;
     if (n > kMostParts) return 'It would be $n parts, and the menu reads $kMostParts at most.';
     if (n > 1) {
-      return 'In $n parts of up to 4 GB ($name.001 and on), which the menu and the game loader read as the one file'
-          '${split == Cut.auto ? ': the card is FAT32.' : '.'}';
+      return 'In $n parts of up to 4 GB ($name.001 and on), which ${nup ? 'the menu and the game loader read' : 'the menu reads'} as the one file'
+          '${split == Cut.auto ? ': the card is FAT32.' : '.'}$_newer';
     }
     if (dest.to == ExtractTo.receiver && size >= kTooLarge && split == Cut.auto) {
-      return 'Whole. If the console\'s card is FAT32, ${nup ? 'nx2-flow cuts it in parts itself.' : 'it can\'t be kept: an NSP or XCI needs an exFAT card.'}';
+      return 'Whole. ${type == CardType.fat32 ? 'The console\'s card is FAT32: nx2-flow' : 'If the console\'s card is FAT32, nx2-flow'} cuts it in parts itself.$_newer';
     }
     if (split == Cut.always) return 'Whole: it is too small to need parts.';
     if (split == Cut.never && type == CardType.fat32 && size >= kTooLarge) return 'Whole, which a FAT32 card doesn\'t take.';
     return parts.length > 1 ? 'Whole, joined from its ${parts.length} parts.' : 'Whole.';
   }
 
+  /// (NSP and XCI in parts came to the menu later than NUP in parts)
+  String get _newer => nup ? '' : ' It needs a nx2-flow that reads an NSP or XCI in parts (after 0.6.4).';
+
   bool get can {
     if (folder != null) return !working && dest.given && cut != null && !(cut! && size > kPartSize * kMostParts);
     final c = cut;
-    return !working &&
-        parts.isNotEmpty &&
-        dest.given &&
-        c != null &&
-        !(c && !nup && size > kPartSize) &&
-        !(c && size > kPartSize * kMostParts);
+    return !working && parts.isNotEmpty && dest.given && c != null && !(c && size > kPartSize * kMostParts);
   }
 
   Future<void> _start() async {
@@ -250,6 +250,20 @@ class _SendPageState extends State<SendPage> {
             ],
           ),
         ),
+        if (folder == null && parts.isNotEmpty && !nup) ...[
+          const SectionTitle('The console\'s keys (it unpacks an NSP or XCI with them)'),
+          _box(
+            KeysBox(
+              dest: dest,
+              path: keysPath,
+              working: working,
+              onPicked: (f) => setState(() => keysPath = f),
+              text:
+                  'nx2-flow needs your own console\'s prod.keys on its card to unpack this game. If it hasn\'t them yet, they can be sent '
+                  'from here; the game itself is sent without them.',
+            ),
+          ),
+        ],
         const SectionTitle('Where to'),
         _box(DestinationBox(d: dest, working: working, folderHint: 'The file is put in it')),
         const SectionTitle('In parts'),
@@ -259,12 +273,11 @@ class _SendPageState extends State<SendPage> {
             cut: split,
             onCut: (k) => setState(() => split = k),
             working: working,
-            canForce: folder != null || parts.isEmpty || nup,
             asks: asks && (folder != null || parts.isNotEmpty),
             text: folder != null
                 ? folderPlan
                 : parts.isEmpty
-                ? 'A FAT32 card takes no file of 4 GB or more: a NUP that large, or a game folder\'s romfs.bin, goes in parts there, by '
+                ? 'A FAT32 card takes no file of 4 GB or more: a game that large, or a game folder\'s romfs.bin, goes in parts there, by '
                       'itself when the card\'s type is known.'
                 : plan,
           ),

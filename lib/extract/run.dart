@@ -30,8 +30,13 @@ class Place {
   final String host, user, password;
   final int port;
 
-  FtpClient ftp() =>
-      FtpClient(host, port, user: user.isEmpty ? 'anonymous' : user, password: password.isEmpty ? 'nx2-flow@' : password);
+  FtpClient ftp({int wait = 15}) => FtpClient(
+    host,
+    port,
+    user: user.isEmpty ? 'anonymous' : user,
+    password: password.isEmpty ? 'nx2-flow@' : password,
+    timeout: Duration(seconds: wait),
+  );
 }
 
 class ExtractJob {

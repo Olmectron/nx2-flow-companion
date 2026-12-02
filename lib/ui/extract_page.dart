@@ -12,6 +12,7 @@ import '../extract/run.dart';
 import '../send/send_game.dart';
 import 'cut_box.dart';
 import 'destination.dart';
+import 'keys_box.dart';
 import 'scope.dart';
 
 class ExtractPage extends StatefulWidget {
@@ -46,8 +47,7 @@ class _ExtractPageState extends State<ExtractPage> {
     super.initState();
     final s = AppScope.read(context);
     dest = Destination(s)..addListener(_redraw);
-    final keys = s.prefs.get('keysPath', '');
-    if (keys.isNotEmpty && File(keys).existsSync()) keysPath = keys;
+    keysPath = keysChosen(s);
   }
 
   void _redraw() => mounted ? setState(() {}) : null;
@@ -104,26 +104,6 @@ class _ExtractPageState extends State<ExtractPage> {
       if (mounted) setState(() => problem = '$e');
     }
     if (mounted) setState(() => working = false);
-  }
-
-  Future<void> _pickKeys() async {
-    final s = AppScope.read(context);
-    final f = await openFile(
-      acceptedTypeGroups: const [
-        XTypeGroup(label: 'prod.keys', extensions: ['keys', 'txt']),
-      ],
-    );
-    if (f == null || !mounted) return;
-    try {
-      loadKeys(f.path);
-    } catch (e) {
-      toast(context, '$e', error: true);
-      return;
-    }
-    await s.prefs.set('keysPath', f.path); // (where the file is; never what is in it)
-    if (!mounted) return;
-    setState(() => keysPath = f.path);
-    await _look();
   }
 
   Future<void> _start() async {
@@ -236,24 +216,17 @@ class _ExtractPageState extends State<ExtractPage> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Your own console\'s prod.keys (Lockpick_RCM writes it). It is read where it is: only its place is remembered, and the '
-                  'keys are never copied, sent or shown.',
-                  style: t.textTheme.bodyMedium,
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    FilledButton.tonalIcon(
-                      onPressed: working ? null : _pickKeys,
-                      icon: const Icon(Icons.key),
-                      label: Text(keysPath == null ? 'Choose prod.keys…' : 'Choose another…'),
-                    ),
-                    if (keysPath != null) Text(keysPath!),
-                  ],
+                KeysBox(
+                  dest: dest,
+                  path: keysPath,
+                  working: working,
+                  onPicked: (f) {
+                    setState(() => keysPath = f);
+                    _look();
+                  },
+                  text:
+                      'Your own console\'s prod.keys (Lockpick_RCM writes it). It is read where it is: only its place is remembered, and '
+                      'the keys are never shown, nor sent anywhere but to your console, if you press Send.',
                 ),
                 if (titles.length > 1) ...[
                   const SizedBox(height: 12),

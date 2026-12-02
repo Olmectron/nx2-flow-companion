@@ -111,15 +111,18 @@ class _PartName {
   final String stem; // What it is a part of.
   final String way;
   final int number;
+
+  /// An NSP's or a game card dump's, in place of a NUP's.
+  bool get other => RegExp(r'\.(nsp|xci)$', caseSensitive: false).hasMatch(stem);
 }
 
 _PartName? _partName(String name) {
   final lower = name.toLowerCase();
   RegExpMatch? m;
-  if ((m = RegExp(r'^(.+\.nup)\.(\d{1,4})$', caseSensitive: false).firstMatch(name)) != null) {
+  if ((m = RegExp(r'^(.+\.(?:nup|nsp|xci))\.(\d{1,4})$', caseSensitive: false).firstMatch(name)) != null) {
     return _PartName(m!.group(1)!, 'num', int.parse(m.group(2)!));
   }
-  if ((m = RegExp(r'^(.+\.nup)\.part(\d{1,4})$', caseSensitive: false).firstMatch(name)) != null) {
+  if ((m = RegExp(r'^(.+\.(?:nup|nsp|xci))\.part(\d{1,4})$', caseSensitive: false).firstMatch(name)) != null) {
     return _PartName(m!.group(1)!, 'part', int.parse(m.group(2)!));
   }
   if ((m = RegExp(r'^(.+\.nup)\.([a-z])([a-z])$', caseSensitive: false).firstMatch(name)) != null) {
@@ -222,13 +225,16 @@ class LibraryScan {
       }
     }
     final containers = <_Container>[];
+    final others = <List<(_PartName, CardEntry)>>[];
     groups.forEach((key, list) {
       list.sort((a, b) => a.$1.number.compareTo(b.$1.number));
       final whole = list.first.$1.way == 'whole';
       final consecutive =
           list.first.$1.number <= 1 &&
           List.generate(list.length, (i) => list[i].$1.number == list.first.$1.number + i).every((x) => x);
-      if (whole || (list.length >= 2 && consecutive)) {
+      if (list.first.$1.other) {
+        if (list.length >= 2 && list.length <= 64 && consecutive) others.add(list);
+      } else if (whole || (list.length >= 2 && consecutive)) {
         containers.add(
           _Container('$here/${list.first.$2.name}', [
             for (final p in list) ('$here/${p.$2.name}', p.$2.size),
@@ -243,6 +249,11 @@ class LibraryScan {
         );
       }
     });
+    for (final list in others) {
+      final size = list.fold(0, (a, p) => a + p.$2.size);
+      final stem = list.first.$1.stem;
+      out.add(await _nspGame('$here/${list.first.$2.name}', size, xci: stem.toLowerCase().endsWith('.xci'), name: stem));
+    }
     if (bare.isNotEmpty && folder != '/') {
       bare.sort((a, b) => a.$1.number.compareTo(b.$1.number));
       if (bare.first.$1.number <= 1) {
@@ -339,8 +350,9 @@ class LibraryScan {
     }
   }
 
-  Future<Game> _nspGame(String path, int size, {required bool xci}) async {
-    final name = cardName(path);
+  /// `path`: the file, or its first part (`name`: what it is whole).
+  Future<Game> _nspGame(String path, int size, {required bool xci, String? name}) async {
+    name ??= cardName(path);
     final g = Game(path: path, form: xci ? GameForm.xci : GameForm.nsp, title: plainName(name), size: size);
     if (!xci) {
       try {

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nx2_flow_companion/card/card_type.dart';
+import 'package:nx2_flow_companion/card/console_card.dart';
 import 'package:nx2_flow_companion/card/ftp_client.dart';
 import 'package:nx2_flow_companion/card/local_fs.dart';
 import 'package:nx2_flow_companion/card/ttx_client.dart';
@@ -11,6 +12,7 @@ import 'package:nx2_flow_companion/extract/source.dart';
 import 'package:nx2_flow_companion/model/config.dart';
 import 'package:nx2_flow_companion/model/library.dart';
 import 'package:nx2_flow_companion/send/send_game.dart';
+import 'package:nx2_flow_companion/send/send_keys.dart';
 
 import '../tool/ftp_test_server.dart';
 import '../tool/ttx_test_server.dart';
@@ -56,6 +58,92 @@ void main() {
     if (Platform.isWindows) expect(await cardTypeOf(tmp.path), CardType.other);
   });
 
+  test('the console\'s card, as nx2-flow tells it: its receiver, and card.txt over FTP', () async {
+    expect(typeInPing('nx2-flow 0.6.4 switch2'), CardType.unknown);
+    expect(typeInPing('nx2-flow 0.6.5 switch2 fs=exfat'), CardType.exfat);
+    expect(typeInPing('nx2-flow 0.6.5 switch2 fs=fat32'), CardType.fat32);
+    expect(typeInPing('nx2-flow 0.6.5 switch2 fs=new'), CardType.unknown);
+    final card = '${tmp.path}/card';
+    Directory(card).createSync();
+    final ftp = FtpTestServer(card), ttx = TtxTestServer(card);
+    await ftp.start();
+    await ttx.start();
+    Future<CardType?> byFtp() => ftpCardType(FtpClient('127.0.0.1', ftp.port));
+    Future<CardType?> byTtx() => receiverCardType('127.0.0.1', ttx.port);
+    expect(await byTtx(), CardType.unknown);
+    ttx.fs = 'fat32';
+    expect(await byTtx(), CardType.fat32);
+    expect(await byFtp(), CardType.unknown); // (an older nx2-flow: no card.txt)
+    final txt = File('$card/nx2-flow/cache/card.txt')..parent.createSync(recursive: true);
+    txt.writeAsStringSync('by=nx2-flow 0.6.5\nfree=1000\nfs=exfat\nsize=2000\n');
+    expect(await byFtp(), CardType.exfat);
+    txt.writeAsStringSync('fs=unknown\n');
+    expect(await byFtp(), CardType.unknown);
+    await ftp.stop();
+    await ttx.stop();
+    expect(await byTtx(), isNull);
+    expect(await byFtp(), isNull);
+  });
+
+  test('the keys, sent to where nx2-flow reads them', () async {
+    final card = '${tmp.path}/card';
+    Directory(card).createSync();
+    final ftp = FtpTestServer(card), ttx = TtxTestServer(card);
+    await ftp.start();
+    await ttx.start();
+    final there = File('$card/switch/prod.keys');
+    final mine = File('${tmp.path}/my.keys')..writeAsStringSync('header_key = ${'0a' * 32}\n'); // (made up)
+    final newer = File('${tmp.path}/new.keys')..writeAsStringSync('header_key = ${'0b' * 32}\nx = 01\n');
+    final wrong = File('${tmp.path}/wrong.keys')..writeAsStringSync('nothing\n');
+    for (final at in [
+      Place(ExtractTo.card, path: card),
+      Place(ExtractTo.ftp, host: '127.0.0.1', port: ftp.port),
+      Place(ExtractTo.receiver, host: '127.0.0.1', port: ttx.port),
+    ]) {
+      if (there.existsSync()) there.deleteSync();
+      await expectLater(sendKeys(wrong.path, at), throwsA(isA<ExtractProblem>()));
+      expect(there.existsSync(), isFalse);
+      expect(await sendKeys(mine.path, at), KeysSent.sent, reason: '${at.to}');
+      expect(there.readAsBytesSync(), mine.readAsBytesSync());
+      expect(await sendKeys(mine.path, at), KeysSent.same);
+      expect(await sendKeys(newer.path, at), KeysSent.others);
+      expect(there.readAsBytesSync(), mine.readAsBytesSync());
+      expect(await sendKeys(newer.path, at, replace: true), KeysSent.sent);
+      expect(there.readAsBytesSync(), newer.readAsBytesSync());
+      expect(there.parent.listSync().length, 1);
+    }
+    await expectLater(sendKeys(mine.path, Place(ExtractTo.folder, path: card)), throwsA(isA<ExtractProblem>()));
+    await ftp.stop();
+    await ttx.stop();
+  });
+
+  test('an NSP and a game card dump in parts are one game each', () async {
+    final card = '${tmp.path}/card', games = '$card/nx2-flow/games';
+    Directory(games).createSync(recursive: true);
+    final nsp = pfs0({'0100000000bbb0000000000000000001.tik': Uint8List(64), 'a.nca': randomData(5000, 3)});
+    await sendGame(BytesSource(nsp), LocalTarget(games), name: 'My Game.nsp', parts: true, partSize: 2000);
+    final xci = fakeXci({});
+    await sendGame(
+      BytesSource(xci),
+      LocalTarget(games),
+      name: 'Card [0100000000ccc000].XCI',
+      parts: true,
+      partSize: xci.length ~/ 2 + 1,
+    );
+    File('$games/Lone.nsp.001').writeAsBytesSync([1]); // (one part alone isn't a game)
+    for (final k in [1, 3]) {
+      File('$games/Gap.nsp.00$k').writeAsBytesSync([1]);
+    }
+    final got = await LibraryScan(LocalCardFs(card)).scanAll(MenuConfig.parse(''));
+    expect(
+      {for (final g in got) g.path: (g.form, g.title, g.titleId, g.size)},
+      {
+        '/nx2-flow/games/My Game.nsp.001': (GameForm.nsp, 'My Game', '0100000000bbb000', nsp.length),
+        '/nx2-flow/games/Card [0100000000ccc000].XCI.001': (GameForm.xci, 'Card', '0100000000ccc000', xci.length),
+      },
+    );
+  });
+
   test('when a file is cut, and how', () {
     const big = 5 << 30, small = 3 << 30;
     expect([for (final t in CardType.values) cutNeeded(Cut.auto, t, big)], [true, false, false, null]);
@@ -72,7 +160,7 @@ void main() {
     ]);
     expect(planPieces('G.nup', kPartSize, parts: true).single.name, 'G.nup');
     expect(planPieces('G.nup', big, parts: false).single.size, big);
-    expect(() => planPieces('G.nsp', big, parts: true), throwsA(isA<ExtractProblem>()));
+    expect(planPieces('G.nsp', big, parts: true).map((x) => x.name), ['G.nsp.001', 'G.nsp.002']);
     expect(() => planPieces('G.nup', kPartSize * 64 + 1, parts: true), throwsA(isA<ExtractProblem>()));
     expect(sortParts(['b.part10', 'b.part2', 'b.part1']), ['b.part1', 'b.part2', 'b.part10']);
     expect(sortParts(['/g/10', '/g/9', '/g/00']), ['/g/00', '/g/9', '/g/10']);
@@ -150,7 +238,7 @@ void main() {
     });
   }
 
-  test('a console that cuts a file itself: right for a NUP; a part cut again, or an NSP, is taken away', () async {
+  test('a console that cuts a file itself: right for any game; a part cut again is taken away', () async {
     final card = '${tmp.path}/card', games = '$card/nx2-flow/games';
     Directory(games).createSync(recursive: true);
     final ttx = TtxTestServer(card, splitOver: 300000);
@@ -165,8 +253,10 @@ void main() {
     await send('A.nup');
     expect(Directory(games).listSync().length, 4);
     await expectLater(send('B.nup', parts: true), throwsA(predicate((e) => '$e'.contains('split'))));
-    await expectLater(send('C.nsp'), throwsA(predicate((e) => '$e'.contains('exFAT'))));
+    await expectLater(send('C.nsp', parts: true), throwsA(predicate((e) => '$e'.contains('split'))));
     expect(Directory(games).listSync().length, 4);
+    await send('C.nsp');
+    expect(Directory(games).listSync().length, 8);
     await ttx.stop();
   });
 
