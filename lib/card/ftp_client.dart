@@ -99,6 +99,7 @@ class FtpClient implements CardFs {
     _drop();
     final s = await Socket.connect(host, port, timeout: timeout);
     s.setOption(SocketOption.tcpNoDelay, true);
+    unawaited(s.done.then<void>((_) {}, onError: (_) {})); // (a connection that breaks is told by what reads it)
     _ctl = s;
     _broken = false;
     s.listen(
@@ -185,7 +186,9 @@ class FtpClient implements CardFs {
     }
     if (dataPort == null) throw FtpException('The FTP server offers no passive connection: $r');
     // (the address it names is often its own idea of itself: the one it was reached at is used)
-    return Socket.connect(host, dataPort, timeout: timeout);
+    final data = await Socket.connect(host, dataPort, timeout: timeout);
+    unawaited(data.done.then<void>((_) {}, onError: (_) {}));
+    return data;
   }
 
   /// A command whose answer comes on a data connection: its bytes, or null when the server says no.
@@ -349,7 +352,6 @@ class FtpClient implements CardFs {
     try {
       await _ensure();
       final d = data = await _passive();
-      unawaited(d.done.then<void>((_) {}, onError: (_) {}));
       final r = await _cmd('STOR $path');
       if (!r.preliminary && !r.ok) throw FtpException('The card refused $path: $r');
       await body((b) async {

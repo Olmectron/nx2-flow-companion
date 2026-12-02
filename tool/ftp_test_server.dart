@@ -16,7 +16,11 @@ class FtpTestServer {
 
   Future<void> start({int port = 0}) async {
     _server = await ServerSocket.bind(InternetAddress.loopbackIPv4, port);
-    _server!.listen(_session);
+    // (a client that hangs up halfway ends its own session, and nothing else)
+    _server!.listen((c) {
+      c.done.then<void>((_) {}, onError: (_) {});
+      _session(c).catchError((_) {}).whenComplete(c.destroy);
+    });
   }
 
   Future<void> stop() async => _server?.close();
@@ -43,6 +47,7 @@ class FtpTestServer {
     void say(String s) => ctl.add(utf8.encode('$s\r\n'));
     Future<Socket> data() async {
       final s = await pasv!.first.timeout(const Duration(seconds: 10));
+      unawaited(s.done.then<void>((_) {}, onError: (_) {}));
       await pasv!.close();
       pasv = null;
       return s;
