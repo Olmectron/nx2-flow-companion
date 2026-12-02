@@ -415,7 +415,7 @@ class _ExtractPageState extends State<ExtractPage> {
                     _field(receiver, 'The console\'s address', '192.168.0.100'),
                     const SizedBox(height: 4),
                     Text(
-                      'Open nx2-flow\'s Transfer screen on the console (ZL on the shelf) and leave it open until this ends: it shows the address.',
+                      'Open nx2-flow\'s Transfer screen on the console (the signal button, or Settings > Receive files from a computer) and leave it open until this ends: it shows the address.',
                       style: t.textTheme.bodySmall,
                     ),
                   ],
