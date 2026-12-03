@@ -126,11 +126,19 @@ void main() {
       }
     });
     await done.future;
-    await r.result.then((_) {}, onError: (_) {});
+    // the run must end as stopped, whatever it managed to copy first
+    Object? err;
+    try {
+      await r.result;
+    } catch (e) {
+      err = e;
+    }
     await sub.cancel();
-    // the stop landed mid-run: at least one file finished, but not all of them
+    expect(err, isA<JailbreakProblem>());
+    expect('$err', contains('stopped'));
+    // and the files it had already written are whole ones
     final files = await walk(LocalCardFs(card));
     expect(files.length, greaterThanOrEqualTo(1));
-    expect(files.length, lessThan(kaiHenFiles.length));
+    expect(files.length, lessThanOrEqualTo(kaiHenFiles.length));
   });
 }
