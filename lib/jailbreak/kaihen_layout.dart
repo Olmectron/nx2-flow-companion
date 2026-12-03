@@ -22,8 +22,3 @@ const List<KaiHenFile> kaiHenFiles = [
   KaiHenFile('programs/ounceshell.nro', '/switch/ounceshell/ounceshell.nro', optional: true),
 ];
 
-/// The card folder that holds the launcher's own files.
-const String kKaiHenRoot = '/kaihen';
-
-/// What a release folder must hold, by its relative path.
-String kaiHenLocalPath(KaiHenFile f) => f.localName;

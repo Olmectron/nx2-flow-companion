@@ -95,7 +95,12 @@ class JailbreakRun {
         case ExtractTo.folder:
           await _copyCardFs(LocalCardFs(job.place.path), job, entries, getStop, to);
         case ExtractTo.ftp:
-          await _copyCardFs(job.place.ftp(), job, entries, getStop, to);
+          final f = job.place.ftp();
+          try {
+            await _copyCardFs(f, job, entries, getStop, to);
+          } finally {
+            f.close(); // (a fresh FtpClient opens a control socket; close it like the receiver)
+          }
         case ExtractTo.receiver:
           final c = TtxClient(job.place.host, port: job.place.port);
           try {
