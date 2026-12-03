@@ -57,6 +57,11 @@ needs internet access:
   reads a piece at a time), as hellmew's `nup_compress_lz4b.py` does, without Python: ExeFS, small and incompressible
   files stay raw, extents shared by packages stay shared, and the new file is checked against every file's SHA-256.
   A container in parts (`Game.nup.001`, ...) is read as one; Zstandard files can be kept as they are.
+- **Jailbreak (kaiHEN)**: lays a prepared kaiHEN release folder onto the card (`/kaihen/bin/bootstrap.bin`,
+  `ro/main`, `hen/main`, `game/main`, plus `/hbmenu.nro` and `/switch/ounceshell/ounceshell.nro`), where the menu reads
+  them — SD card, FTP, nx2-flow's receiver or a folder, with its progress and a way to stop it. This is only one phase of
+  a jailbreak: it puts the launcher there but does not make the console run it. The game-save exploit and the filesystem
+  escalation that start it come later, once these files are in place. For kaiHEN releases you own.
 - **Transfers**: everything made is sent to the card one file at a time, with its progress, by copying (SD) or
   uploading (FTP). Failed files can be sent again.
 

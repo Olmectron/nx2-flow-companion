@@ -11,6 +11,7 @@ import 'ui/card_page.dart';
 import 'ui/companion_settings.dart';
 import 'ui/extract_page.dart';
 import 'ui/games_page.dart';
+import 'ui/jailbreak_page.dart';
 import 'ui/menu_settings_page.dart';
 import 'ui/nup_page.dart';
 import 'ui/scope.dart';
@@ -81,6 +82,7 @@ class _HomeShellState extends State<HomeShell> {
     _Dest('Send a game', Icons.send_outlined, Icons.send, SendPage()),
     _Dest('Unpack (LayeredFS)', Icons.unarchive_outlined, Icons.unarchive, ExtractPage()),
     _Dest('Compress NUP', Icons.compress_outlined, Icons.compress, NupPage()),
+    _Dest('Jailbreak', Icons.vpn_key_outlined, Icons.vpn_key, JailbreakPage()),
   ];
 
   @override
