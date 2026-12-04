@@ -18,6 +18,7 @@ import 'model/art.dart';
 import 'model/config.dart';
 import 'model/library.dart';
 import 'model/styles.dart';
+import 'serve/serving.dart';
 import 'sgdb/sgdb.dart';
 import 'transfer/queue.dart';
 import 'transfer/style_package.dart';
@@ -79,6 +80,10 @@ class AppState extends ChangeNotifier {
   final Prefs prefs;
   final TransferQueue queue;
   final http.Client httpClient = http.Client();
+
+  /// Games served to the console from this computer, and the network of the two alone (ui/serve_page.dart).
+  final GameServing serving = GameServing();
+  final LoneNetworking network = LoneNetworking();
 
   // ---- the companion's own ----
 

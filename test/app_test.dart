@@ -41,6 +41,7 @@ void main() {
         'Menu settings',
         'Transfers',
         'Send a game',
+        'Serve games',
         'Unpack (LayeredFS)',
         'Compress NUP',
         'Card',

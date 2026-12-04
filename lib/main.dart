@@ -15,6 +15,7 @@ import 'ui/menu_settings_page.dart';
 import 'ui/nup_page.dart';
 import 'ui/scope.dart';
 import 'ui/send_page.dart';
+import 'ui/serve_page.dart';
 import 'ui/styles_page.dart';
 import 'ui/transfer_page.dart';
 import 'ui/views_page.dart';
@@ -79,6 +80,7 @@ class _HomeShellState extends State<HomeShell> {
     _Dest('Menu settings', Icons.tune_outlined, Icons.tune, MenuSettingsPage()),
     _Dest('Transfers', Icons.swap_vert_outlined, Icons.swap_vert, TransferPage()),
     _Dest('Send a game', Icons.send_outlined, Icons.send, SendPage()),
+    _Dest('Serve games', Icons.lan_outlined, Icons.lan, ServePage()),
     _Dest('Unpack (LayeredFS)', Icons.unarchive_outlined, Icons.unarchive, ExtractPage()),
     _Dest('Compress NUP', Icons.compress_outlined, Icons.compress, NupPage()),
   ];

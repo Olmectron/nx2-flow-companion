@@ -53,6 +53,13 @@ needs internet access:
   An update's NSP can be put in, and a dump of several games asks which. On a FAT32 card a `romfs.bin` of 4 GB or more goes in parts (`romfs.bin/00`, `01`, ...), which
   kaiHEN reads as the one file (not tried on a FAT32 card yet). Not read: sparse RomFS, NCA2, and
   tickets tied to one console, as in the menu.
+- **Serve games** (experimental): a folder of game folders on this computer served to the console over the local
+  network, for nx2-flow's "Games from: PC": the games stay on the computer and their RomFS is read from it as they play
+  (it needs the nx2 fork of kaiHEN that reads an image from the network). A network cable is advised; Wi-Fi works, with
+  the risks the page tells of. The server only reads, only under that folder, and only answers addresses of a local
+  network. For a cable that goes straight from the computer to the console, the page also runs a network of the two
+  alone (the console's address and its connection test, answered by the computer), which never shares the internet
+  with the console; it only starts on an adapter whose address was set by hand and that has no gateway.
 - **Compress NUP**: repacks a NUP container on this computer as LZ4B (NUP codec 2: 64 KiB LZ4 blocks the game loader
   reads a piece at a time), as hellmew's `nup_compress_lz4b.py` does, without Python: ExeFS, small and incompressible
   files stay raw, extents shared by packages stay shared, and the new file is checked against every file's SHA-256.
