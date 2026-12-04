@@ -2,7 +2,6 @@
 // nx2-flow's "Games from: PC" reads, and a network of the console and this computer alone for a cable between the two.
 
 import 'dart:io';
-import 'dart:isolate';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
@@ -75,7 +74,7 @@ class _ServePageState extends State<ServePage> {
     setState(() => looking = true);
     List<ServedGame> found = [];
     try {
-      found = await Isolate.run(() => findServedGames(at));
+      found = await findServedGamesApart(at);
     } catch (_) {}
     if (!mounted || folder.text.trim() != at) return;
     setState(() {

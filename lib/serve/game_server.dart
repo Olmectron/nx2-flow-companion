@@ -16,6 +16,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -416,6 +417,10 @@ class ServedGame {
   final int parts;
   final bool hasCode;
 }
+
+/// findServedGames in an isolate of its own. (Here, and not where it is asked for: what the isolate is given must hold
+/// the folder's name and nothing of the window.)
+Future<List<ServedGame>> findServedGamesApart(String folder) => Isolate.run(() => findServedGames(folder));
 
 /// The games under [folder] (work for an isolate: it reads the disk).
 List<ServedGame> findServedGames(String folder) {

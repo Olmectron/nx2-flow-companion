@@ -193,6 +193,11 @@ void main() {
     expect(found[1].imageSize, image.length);
   });
 
+  test('and found in an isolate of their own, as the window asks', () async {
+    final found = await findServedGamesApart('${tmp.path}/served');
+    expect(found.map((g) => g.title), ['A Game: Whole', 'Cut Game']);
+  });
+
   test('only addresses of a local network', () {
     for (final a in ['192.168.0.67', '10.1.2.3', '172.16.0.1', '172.31.255.255']) {
       expect(isPrivateAddress(InternetAddress(a)), true, reason: a);
