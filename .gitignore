@@ -47,3 +47,6 @@ app.*.map.json
 # Packages made by packaging/
 /dist/
 tool/_*.dart
+
+# pictures for the guide, made by tool/wiki_shots_test.dart
+tool/shots/

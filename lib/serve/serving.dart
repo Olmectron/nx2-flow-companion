@@ -23,8 +23,12 @@ class LocalNet {
   bool get inner => RegExp(r'vethernet|virtual|vmware|vbox|docker|loopback', caseSensitive: false).hasMatch(adapter);
 }
 
+/// Networks given in place of this computer's own (for the guide's pictures, made by a test).
+List<LocalNet>? pretendNets;
+
 /// This computer's addresses on private networks, the cabled ones first.
 Future<List<LocalNet>> localNets() async {
+  if (pretendNets != null) return pretendNets!;
   final out = <LocalNet>[];
   try {
     for (final i in await NetworkInterface.list(type: InternetAddressType.IPv4)) {
