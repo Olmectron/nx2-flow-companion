@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import '../card/card_fs.dart';
+import '../card/ftp_client.dart';
 
 enum SendState { waiting, sending, sent, failed }
 
@@ -29,6 +30,7 @@ class TransferQueue extends ChangeNotifier {
   CardFs? fs;
   bool autoSend = true;
   bool _running = false;
+  bool _stop = false;
   int _counter = 0;
   void Function(String cardPath)? onSent;
 
@@ -92,6 +94,18 @@ class TransferQueue extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Stops sending: the file being sent over FTP is broken off at once (and left as failed, to try again), the
+  /// ones waiting stay waiting. A file being copied to a card in this computer is finished first.
+  void stop() {
+    if (!_running) return;
+    _stop = true;
+    final f = fs;
+    if (f is FtpClient) f.abort();
+    notifyListeners();
+  }
+
+  bool get stopping => _stop;
+
   /// Sends what waits and returns once nothing is being sent.
   Future<void> sendAll() async {
     await start();
@@ -104,9 +118,10 @@ class TransferQueue extends ChangeNotifier {
   Future<void> start() async {
     if (_running || fs == null) return;
     _running = true;
+    _stop = false;
     notifyListeners();
     try {
-      while (fs != null) {
+      while (fs != null && !_stop) {
         final next = items.where((i) => i.state == SendState.waiting).firstOrNull;
         if (next == null) break;
         next.state = SendState.sending;
@@ -138,6 +153,7 @@ class TransferQueue extends ChangeNotifier {
       }
     } finally {
       _running = false;
+      _stop = false;
       notifyListeners();
     }
   }

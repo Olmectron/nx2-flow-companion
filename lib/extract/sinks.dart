@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 
 import '../card/card_fs.dart';
+import '../card/card_path.dart';
 import '../card/ftp_client.dart';
 import '../card/ttx_client.dart';
 import '../send/cut.dart';
@@ -28,6 +29,15 @@ abstract class GameSink {
   Future<void> close();
 }
 
+/// The card's games folder (menu.cfg's "games") on this computer, under `root`: refused if it leads out of the card.
+String gamesFolderOn(String root, String gamesFolder) {
+  try {
+    return onCard(root, gamesFolder);
+  } on CardPathProblem catch (e) {
+    throw ExtractProblem("The card's games folder in menu.cfg isn't one of the card, so nothing was written: $e");
+  }
+}
+
 Never _taken(String folder) => throw ExtractProblem('$folder is there already: delete or rename it first');
 
 class LocalSink implements GameSink {
@@ -42,7 +52,7 @@ class LocalSink implements GameSink {
 
   @override
   Future<void> begin(String gamesFolder, List<String> names) async {
-    final parent = isCard ? p.joinAll([root, ...gamesFolder.split('/').where((s) => s.isNotEmpty && s != '..')]) : root;
+    final parent = isCard ? gamesFolderOn(root, gamesFolder) : root;
     final name = names.where((n) => FileSystemEntity.typeSync(p.join(parent, n)) == FileSystemEntityType.notFound).firstOrNull;
     if (name == null) _taken(p.join(parent, names.last));
     _into = p.join(parent, name);
@@ -57,7 +67,14 @@ class LocalSink implements GameSink {
     RandomAccessFile? f;
     var n = 0;
     try {
-      final at = File(p.joinAll([_work, ...rel.split('/')]));
+      // (a name inside the game's file: kept inside the game's folder, whatever it says)
+      final String inside;
+      try {
+        inside = onCard(_work, rel);
+      } on CardPathProblem catch (e) {
+        throw ExtractProblem("The game's file names a file outside its folder, so it isn't unpacked: $e");
+      }
+      final at = File(inside);
       at.parent.createSync(recursive: true);
       f = at.openSync(mode: FileMode.write);
       if (part.size >= 1 << 32) {

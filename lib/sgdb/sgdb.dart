@@ -1,6 +1,7 @@
 // SteamGridDB (www.steamgriddb.com/api/v2), with the user's own API key: games by name, and
 // their grids (covers), heroes, logos and icons.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -63,9 +64,22 @@ class Sgdb {
   final http.Client _http;
   final Map<String, Uint8List> _bytes = {};
 
+  /// How long an answer may take: a connection that opens and then says nothing ends with a message, not a wait.
+  static const answerTime = Duration(seconds: 30);
+
+  Future<http.Response> _ask(Future<http.Response> Function() call) async {
+    try {
+      return await call().timeout(answerTime);
+    } on TimeoutException {
+      throw SgdbException("SteamGridDB didn't answer in ${answerTime.inSeconds} seconds: try again later");
+    } on http.ClientException catch (e) {
+      throw SgdbException("SteamGridDB can't be reached: is this computer online? (${e.message})");
+    }
+  }
+
   Future<dynamic> _get(String path) async {
     if (apiKey.trim().isEmpty) throw SgdbException('No SteamGridDB API key: put yours in the companion\'s settings');
-    final r = await _http.get(Uri.parse('$base$path'), headers: {'Authorization': 'Bearer ${apiKey.trim()}'});
+    final r = await _ask(() => _http.get(Uri.parse('$base$path'), headers: {'Authorization': 'Bearer ${apiKey.trim()}'}));
     if (r.statusCode == 401 || r.statusCode == 403) throw SgdbException('SteamGridDB refused the API key');
     if (r.statusCode == 404) return [];
     if (r.statusCode != 200) throw SgdbException('SteamGridDB answered ${r.statusCode}');
@@ -121,7 +135,7 @@ class Sgdb {
   Future<Uint8List> download(String url) async {
     final had = _bytes[url];
     if (had != null) return had;
-    final r = await _http.get(Uri.parse(url));
+    final r = await _ask(() => _http.get(Uri.parse(url)));
     if (r.statusCode != 200) throw SgdbException('Downloading a picture failed (${r.statusCode})');
     if (_bytes.length > 200) _bytes.clear();
     return _bytes[url] = r.bodyBytes;

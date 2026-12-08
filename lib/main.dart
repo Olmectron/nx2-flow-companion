@@ -20,7 +20,7 @@ import 'ui/styles_page.dart';
 import 'ui/transfer_page.dart';
 import 'ui/views_page.dart';
 
-const kVersion = '0.6.0';
+const kVersion = '0.6.1';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();

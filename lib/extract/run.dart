@@ -256,7 +256,7 @@ Future<(GameSink, String)> sinkFor(Place at) async {
 Future<SendTarget> targetFor(Place at) async {
   switch (at.to) {
     case ExtractTo.card:
-      return LocalTarget(p.joinAll([at.path, ..._cardFolder(at).split('/').where((s) => s.isNotEmpty && s != '..')]));
+      return LocalTarget(gamesFolderOn(at.path, _cardFolder(at)));
     case ExtractTo.folder:
       return LocalTarget(at.path);
     case ExtractTo.ftp:

@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 
 import 'card_fs.dart';
+import 'card_path.dart';
 
 class LocalCardFs implements CardFs {
   LocalCardFs(this.root);
@@ -16,14 +17,23 @@ class LocalCardFs implements CardFs {
   @override
   String get label => root;
 
-  String _on(String cardPath) {
-    final parts = cardPath.split('/').where((s) => s.isNotEmpty && s != '.' && s != '..');
-    return p.joinAll([root, ...parts]);
+  /// Where `cardPath` is on this computer; a path that would leave the card is refused (CardPathProblem).
+  String _on(String cardPath) => onCard(root, cardPath);
+
+  /// The same, for a look only: a refused path is one that isn't there.
+  String? _seen(String cardPath) {
+    try {
+      return _on(cardPath);
+    } on CardPathProblem {
+      return null;
+    }
   }
 
   @override
   Future<List<CardEntry>> list(String dir) async {
-    final d = Directory(_on(dir));
+    final at = _seen(dir);
+    if (at == null) return [];
+    final d = Directory(at);
     if (!await d.exists()) return [];
     final out = <CardEntry>[];
     await for (final e in d.list(followLinks: false)) {
@@ -39,7 +49,9 @@ class LocalCardFs implements CardFs {
 
   @override
   Future<Uint8List?> read(String path, {int? limit}) async {
-    final f = File(_on(path));
+    final at = _seen(path);
+    if (at == null) return null;
+    final f = File(at);
     if (!await f.exists()) return null;
     if (limit == null) return f.readAsBytes();
     return readRange(path, 0, limit);
@@ -47,7 +59,9 @@ class LocalCardFs implements CardFs {
 
   @override
   Future<Uint8List?> readRange(String path, int offset, int length) async {
-    final f = File(_on(path));
+    final at = _seen(path);
+    if (at == null) return null;
+    final f = File(at);
     if (!await f.exists()) return null;
     final raf = await f.open();
     try {
@@ -84,7 +98,9 @@ class LocalCardFs implements CardFs {
   }
 
   @override
-  Future<void> mkdirs(String dir) => Directory(_on(dir)).create(recursive: true);
+  Future<void> mkdirs(String dir) async {
+    await Directory(_on(dir)).create(recursive: true);
+  }
 
   @override
   Future<void> deleteFile(String path) async {
@@ -100,7 +116,9 @@ class LocalCardFs implements CardFs {
 
   @override
   Future<bool> exists(String path) async {
-    final t = await FileSystemEntity.type(_on(path));
+    final at = _seen(path);
+    if (at == null) return false;
+    final t = await FileSystemEntity.type(at);
     return t != FileSystemEntityType.notFound;
   }
 
