@@ -43,6 +43,17 @@ class GameFolder {
           }
         } else if (prefix.isEmpty && name == 'exefs') {
           add(Directory(e.path), 'exefs/');
+        } else if (prefix.isEmpty && name == 'aoc') {
+          // (its add-on content, as the game loader reads it: aoc/<title id>/romfs.bin)
+          for (final d in Directory(e.path).listSync()..sort((a, b) => a.path.compareTo(b.path))) {
+            final id = p.basename(d.path);
+            if (id.startsWith('.')) continue;
+            final rom = File(p.join(d.path, 'romfs.bin'));
+            if (d is! Directory || !RegExp(r'^[0-9a-fA-F]{16}$').hasMatch(id) || !rom.existsSync()) {
+              throw ExtractProblem('aoc/$id: an add-on is aoc/<its 16-digit title id>/romfs.bin, one file');
+            }
+            files['aoc/$id/romfs.bin'] = rom.lengthSync();
+          }
         } else if (prefix.isEmpty && name == 'romfs.bin') {
           // (in parts: 00, 01, ..., none missing)
           final inside = Directory(e.path).listSync().where((x) => !p.basename(x.path).startsWith('.')).toList();
@@ -58,7 +69,7 @@ class GameFolder {
           }
         } else {
           throw ExtractProblem(
-            '$prefix$name/: only exefs/ is sent with a game folder (a romfs/ of loose files isn\'t: give it as romfs.bin)',
+            '$prefix$name/: only exefs/ and aoc/ are sent with a game folder (a romfs/ of loose files isn\'t: give it as romfs.bin)',
           );
         }
       }

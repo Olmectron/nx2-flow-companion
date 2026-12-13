@@ -29,6 +29,7 @@ class _ExtractPageState extends State<ExtractPage> {
   List<String> parts = [];
   bool nup = true;
   String? update;
+  List<String> addons = [];
   String? keysPath;
   List<NspTitle> titles = [];
   int want = 0;
@@ -80,6 +81,7 @@ class _ExtractPageState extends State<ExtractPage> {
     setState(() {
       parts = got;
       update = null;
+      addons = [];
       titles = [];
       want = 0;
       done = problem = null;
@@ -127,6 +129,7 @@ class _ExtractPageState extends State<ExtractPage> {
         ExtractJob(
           parts: parts,
           update: nup ? null : update,
+          addons: nup ? const [] : addons,
           keysPath: nup ? null : keysPath,
           want: want,
           place: dest.place,
@@ -281,6 +284,47 @@ class _ExtractPageState extends State<ExtractPage> {
                     ],
                   ],
                 ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: working
+                          ? null
+                          : () async {
+                              final got = await openFiles(
+                                acceptedTypeGroups: const [
+                                  XTypeGroup(label: 'Its DLC (NSP)', extensions: ['nsp']),
+                                ],
+                              );
+                              if (got.isNotEmpty && mounted) {
+                                setState(() => addons = {...addons, ...got.map((f) => f.path)}.toList()..sort());
+                              }
+                            },
+                      icon: const Icon(Icons.extension),
+                      label: const Text('Its DLC (optional)…'),
+                    ),
+                    if (addons.isNotEmpty) ...[
+                      Text(addons.length == 1 ? p.basename(addons.single) : '${addons.length} DLC files'),
+                      IconButton(
+                        tooltip: 'Without the DLC',
+                        onPressed: working ? null : () => setState(() => addons = []),
+                        icon: const Icon(Icons.close, size: 18),
+                      ),
+                    ],
+                  ],
+                ),
+                if (addons.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      'The DLC goes in the game\'s folder as aoc/<its title id>/romfs.bin. nx2-flow\'s game loader reads it; '
+                      'LayeredFS doesn\'t.',
+                      style: t.textTheme.bodySmall,
+                    ),
+                  ),
               ],
             ),
           ),

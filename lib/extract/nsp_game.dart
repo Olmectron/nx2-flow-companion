@@ -289,41 +289,83 @@ class NspTitle {
   final int size;
 }
 
+/// The NCAs of an NSP or a game card's dump, opened with the keys (the title keys from its tickets). `said`: why the last one
+/// that couldn't be opened couldn't.
+(List<_Nca>, String) _ncasOf(Source src, Keys keys) {
+  if (src.length < 0x200) throw ExtractProblem('it isn\'t an NSP file or a game card\'s dump');
+  Map<String, _Entry>? files;
+  if (tag(src.read(0x100, 4), 0, 'HEAD')) {
+    final parts = _archive(src.read, 'HFS0', 0x40, u64(src.read(0x130, 8), 0));
+    final secure = parts?['secure'];
+    files = secure == null ? null : _archive(src.read, 'HFS0', 0x40, secure.offset);
+    if (files == null) throw ExtractProblem('it isn\'t a game card\'s dump this reads (no "secure" partition)');
+  } else {
+    files = _archive(src.read, 'PFS0', 24);
+    if (files == null) throw ExtractProblem('it isn\'t an NSP file (no PFS0 header)');
+  }
+  final titleKeys = <String, Uint8List>{};
+  files.forEach((name, e) {
+    if (name.endsWith('.tik') && e.size >= 0x2C0 && e.size < 0x10000) {
+      final t = src.read(e.offset, e.size);
+      // (a ticket with an RSA-2048 signature, common: its title key at 0x180, its rights id at 0x2A0)
+      if (u32(t, 0) == 0x10004 && t[0x281] == 0) titleKeys[t.sublist(0x2A0, 0x2B0).join(',')] = t.sublist(0x180, 0x190);
+    }
+  });
+  var said = '';
+  final out = <_Nca>[];
+  files.forEach((name, e) {
+    if (!name.endsWith('.nca')) return;
+    final nca = _Nca(src, e.offset, e.size);
+    if (nca.open(keys, titleKeys)) {
+      out.add(nca);
+    } else {
+      said = nca.why;
+    }
+  });
+  return (out, said);
+}
+
+/// The add-on content of the game `title` in an NSP: each data NCA of one of its add-on titles (the game's id + 0x1000, with
+/// an index), and its RomFS.
+List<GameAddon> _addonsOf(Source src, Keys keys, int title) {
+  final (ncas, said) = _ncasOf(src, keys);
+  final first = (title & ~0xFFF) + 0x1000;
+  final out = <GameAddon>[];
+  for (final n in ncas) {
+    // (data, 4, or public data, 5)
+    if ((n.contentType != 4 && n.contentType != 5) || n.programId & ~0xFFF != first || n.programId & 0xFFF == 0) continue;
+    if (!n.hasKey) throw ExtractProblem(n.why);
+    final r = n.sections.where((s) => s.fs == 0 && s.hasData).firstOrNull;
+    if (r == null) continue;
+    if (r.patch || r.sparse) throw ExtractProblem('its RomFS is a patch or sparse, which this doesn\'t read');
+    out.add(GameAddon(n.programId, _romfsPart(n, r)));
+  }
+  if (out.isEmpty) {
+    final id = BigInt.from(first + 1).toUnsigned(64).toRadixString(16).padLeft(16, '0');
+    throw ExtractProblem('no add-on content of this game in it (the game\'s are $id and on)${said.isEmpty ? '' : ': $said'}');
+  }
+  return out;
+}
+
+/// A section's RomFS as a file of the game folder: as it is, or unpacked when it is compressed.
+GamePart _romfsPart(_Nca p, _Section r) => r.packed
+    ? GamePart(u64(p.read(r, r.packedOff, 16), 8), (emit) => NspGame._unpack(p, r, emit))
+    : GamePart(r.dataSize, (emit) async {
+        for (var at = 0; at < r.dataSize; at += 4 << 20) {
+          await emit(p.read(r, at, min(4 << 20, r.dataSize - at)));
+        }
+      });
+
 class _Container {
   _Container(this.src, Keys keys, {int want = 0}) {
-    if (src.length < 0x200) throw ExtractProblem('it isn\'t an NSP file or a game card\'s dump');
-    Map<String, _Entry>? files;
-    if (tag(src.read(0x100, 4), 0, 'HEAD')) {
-      final parts = _archive(src.read, 'HFS0', 0x40, u64(src.read(0x130, 8), 0));
-      final secure = parts?['secure'];
-      files = secure == null ? null : _archive(src.read, 'HFS0', 0x40, secure.offset);
-      if (files == null) throw ExtractProblem('it isn\'t a game card\'s dump this reads (no "secure" partition)');
-    } else {
-      files = _archive(src.read, 'PFS0', 24);
-      if (files == null) throw ExtractProblem('it isn\'t an NSP file (no PFS0 header)');
-    }
-    final titleKeys = <String, Uint8List>{};
-    files.forEach((name, e) {
-      if (name.endsWith('.tik') && e.size >= 0x2C0 && e.size < 0x10000) {
-        final t = src.read(e.offset, e.size);
-        // (a ticket with an RSA-2048 signature, common: its title key at 0x180, its rights id at 0x2A0)
-        if (u32(t, 0) == 0x10004 && t[0x281] == 0) titleKeys[t.sublist(0x2A0, 0x2B0).join(',')] = t.sublist(0x180, 0x190);
-      }
-    });
-    var said = '';
-    files.forEach((name, e) {
-      if (!name.endsWith('.nca')) return;
-      final nca = _Nca(src, e.offset, e.size);
-      if (!nca.open(keys, titleKeys)) {
-        said = nca.why;
-        return;
-      }
+    final (opened, said) = _ncasOf(src, keys);
+    for (final nca in opened) {
       if (nca.contentType == 0) {
         final t = nca.programId & ~0xFFF;
-        programs[t] = max(programs[t] ?? 0, e.size);
+        programs[t] = max(programs[t] ?? 0, nca.size);
       }
       ncas.add(nca);
-    });
+    }
     var game = 0, most = 0;
     programs.forEach((t, size) {
       if (want != 0 ? t == want & ~0xFFF : size > most) {
@@ -407,7 +449,7 @@ List<NspTitle> listTitles(Source src, Keys keys) {
 }
 
 class NspGame extends GameImage {
-  NspGame(this.src, Keys keys, {this.update, int want = 0}) {
+  NspGame(this.src, Keys keys, {this.update, this.addonFiles = const [], int want = 0}) {
     final c = _Container(src, keys, want: want);
     var program = c.program;
     var control = c.control;
@@ -448,19 +490,27 @@ class NspGame extends GameImage {
       if (r.sparse || (p.underSection?.sparse ?? false)) {
         throw ExtractProblem('its files are a sparse RomFS, which this doesn\'t read');
       }
-      romfs = r.packed
-          ? GamePart(u64(p.read(r, r.packedOff, 16), 8), (emit) => _unpack(p, r, emit))
-          : GamePart(r.dataSize, (emit) async {
-              for (var at = 0; at < r.dataSize; at += 4 << 20) {
-                await emit(p.read(r, at, min(4 << 20, r.dataSize - at)));
-              }
-            });
+      romfs = _romfsPart(p, r);
     }
     facts = _Container.factsOf(control, p.programId);
+    final seen = <int>{};
+    for (var k = 0; k < addonFiles.length; k++) {
+      try {
+        for (final a in _addonsOf(addonFiles[k], keys, p.programId)) {
+          if (seen.add(a.titleId)) addons.add(a);
+        }
+      } on ExtractProblem catch (e) {
+        throw ExtractProblem('its add-on content (${k + 1} of ${addonFiles.length}): $e');
+      }
+    }
+    addons.sort((a, b) => a.titleId.compareTo(b.titleId));
   }
 
   final Source src;
   final Source? update;
+  final List<Source> addonFiles;
+  @override
+  final List<GameAddon> addons = [];
   @override
   final Map<String, GamePart> modules = {};
   @override
@@ -510,5 +560,8 @@ class NspGame extends GameImage {
   void close() {
     src.close();
     update?.close();
+    for (final a in addonFiles) {
+      a.close();
+    }
   }
 }

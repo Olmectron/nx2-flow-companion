@@ -156,6 +156,36 @@ void main() {
     expect(await all(NspGame(BytesSource(card), keys, want: 0x0100CCCC00000000).romfs!), romfsImage({'x': big}));
   });
 
+  test('an NSP with its DLC: each add-on written as aoc/<its title id>/romfs.bin, and sent with its folder', () async {
+    final aoc1 = romfsImage({'dlc1.bin': randomData(5000, 11)}), aoc2 = romfsImage({'more/dlc2.bin': compressibleData(90000, 12)});
+    final dlcA = pfs0({'a.nca': fakeNca(4, game + 0x1001, [FakeSection(0, aoc1)])});
+    final dlcB = pfs0({'b.nca': fakeNca(4, game + 0x1002, [packedRomfs(aoc2)])});
+    final g = NspGame(BytesSource(nsp()), keys, addonFiles: [BytesSource(dlcB), BytesSource(dlcA)]);
+    expect(g.addons.map((a) => a.titleId), [game + 0x1001, game + 0x1002]);
+    expect(await all(g.addons[0].romfs), aoc1);
+    expect(await all(g.addons[1].romfs), aoc2);
+    expect(g.total, greaterThan(image1.length + aoc1.length + aoc2.length));
+    // (another game's DLC, or no DLC at all, is said)
+    final other = pfs0({'c.nca': fakeNca(4, 0x0100CCCC00001001, [FakeSection(0, aoc1)])});
+    expect(
+      () => NspGame(BytesSource(nsp()), keys, addonFiles: [BytesSource(other)]),
+      throwsA(predicate((e) => '$e'.contains('no add-on content of this game'))),
+    );
+
+    final card = '${tmp.path}/dlc-card';
+    await writeGame(g, LocalSink(card, isCard: true), gamesFolder: kDefaultGames);
+    final made = '$card/nx2-flow/games/Made Up Game';
+    expect(File('$made/aoc/0100aaaabbbb1001/romfs.bin').readAsBytesSync(), aoc1);
+    expect(File('$made/aoc/0100aaaabbbb1002/romfs.bin').readAsBytesSync(), aoc2);
+    final kept = GameFolder.read(made);
+    expect(kept.files.keys, containsAll(['aoc/0100aaaabbbb1001/romfs.bin', 'aoc/0100aaaabbbb1002/romfs.bin']));
+    final again = '${tmp.path}/dlc-card-2';
+    await sendGameFolder(kept, LocalSink(again, isCard: true), gamesFolder: kDefaultGames);
+    expect(File('$again/nx2-flow/games/Made Up Game/aoc/0100aaaabbbb1002/romfs.bin').readAsBytesSync(), aoc2);
+    Directory('$made/aoc/not-an-id').createSync();
+    expect(() => GameFolder.read(made), throwsA(isA<ExtractProblem>()));
+  });
+
   test('what can\'t be opened says why', () {
     String why(void Function() f) {
       try {

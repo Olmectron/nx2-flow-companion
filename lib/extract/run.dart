@@ -43,6 +43,7 @@ class ExtractJob {
   ExtractJob({
     required this.parts,
     this.update,
+    this.addons = const [],
     this.keysPath,
     this.want = 0,
     required this.place,
@@ -52,6 +53,7 @@ class ExtractJob {
   });
   final List<String> parts; // the game's file, or its parts in order
   final String? update; // its update's NSP
+  final List<String> addons; // its add-on content's NSPs
   final String? keysPath;
   final int want; // which game, of a dump that has more than one
   final Place place;
@@ -217,7 +219,15 @@ GameImage openGame(ExtractJob job) {
   final path = job.keysPath;
   if (path == null) throw ExtractProblem('an NSP or XCI file needs the console\'s keys (prod.keys)');
   final keys = loadKeys(path);
-  return NspGame(FileSource(job.parts), keys, update: job.update == null ? null : FileSource([job.update!]), want: job.want);
+  return NspGame(
+    FileSource(job.parts),
+    keys,
+    update: job.update == null ? null : FileSource([job.update!]),
+    addonFiles: [
+      for (final a in job.addons) FileSource([a]),
+    ],
+    want: job.want,
+  );
 }
 
 String _gamesFolder(Uint8List? cfg) => MenuConfig.parse(cfg == null ? '' : utf8.decode(cfg, allowMalformed: true)).gamesFolder;

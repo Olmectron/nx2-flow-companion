@@ -319,6 +319,10 @@ Future<String> writeGame(
       stage = 'The game\'s files';
       await putRomfs(rom, put, cut: cut, partSize: partSize);
     }
+    for (final a in game.addons) {
+      stage = 'Add-on content ${a.id}';
+      await putRomfs(a.romfs, (rel, part) => put('aoc/${a.id}/$rel', part), cut: cut, partSize: partSize);
+    }
     if (inParts) await small('exefs/main', kept['main'] ?? Uint8List(0));
     final at = await sink.finish();
     ok = true;

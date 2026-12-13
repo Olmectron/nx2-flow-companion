@@ -1,6 +1,6 @@
 // A game ready to be written as a game folder for kaiHEN's LayeredFS, as nx2-flow's menu unpacks it on the console
 // (menu/source/extract.cpp): exefs/ (with an empty <name>.stub for each module it hasn't), romfs.bin, info.txt, icon.jpg,
-// control.nacp.
+// control.nacp; and its add-on content, aoc/<title id>/romfs.bin, which nx2-flow's game loader reads (LayeredFS doesn't).
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -38,11 +38,21 @@ class GamePart {
   final Future<void> Function(Emit) write;
 }
 
+/// An add-on of the game (DLC): its title id, and its RomFS.
+class GameAddon {
+  GameAddon(this.titleId, this.romfs);
+  final int titleId;
+  final GamePart romfs;
+
+  String get id => BigInt.from(titleId).toUnsigned(64).toRadixString(16).padLeft(16, '0');
+}
+
 abstract class GameImage {
   Map<String, GamePart> get modules; // exefs
   GamePart? get romfs;
   GameFacts get facts;
-  int get total => modules.values.fold(0, (a, m) => a + m.size) + (romfs?.size ?? 0);
+  List<GameAddon> get addons => const [];
+  int get total => modules.values.fold(0, (a, m) => a + m.size) + (romfs?.size ?? 0) + addons.fold(0, (a, d) => a + d.romfs.size);
   void close();
 }
 
