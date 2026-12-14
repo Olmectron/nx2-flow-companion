@@ -30,7 +30,12 @@ class LocalCardFs implements CardFs {
       try {
         final st = await e.stat();
         out.add(
-          CardEntry(p.basename(e.path), isDir: st.type == FileSystemEntityType.directory, size: st.size, modified: st.modified),
+          CardEntry(
+            p.basename(e.path),
+            isDir: st.type == FileSystemEntityType.directory,
+            size: st.size,
+            modified: st.modified,
+          ),
         );
       } catch (_) {}
     }
@@ -91,6 +96,9 @@ class LocalCardFs implements CardFs {
     final f = File(_on(path));
     if (await f.exists()) await f.delete();
   }
+
+  @override
+  Future<void> rename(String from, String to) => File(_on(from)).rename(_on(to));
 
   @override
   Future<void> deleteTree(String dir) async {

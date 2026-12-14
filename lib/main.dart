@@ -12,6 +12,7 @@ import 'ui/companion_settings.dart';
 import 'ui/extract_page.dart';
 import 'ui/games_page.dart';
 import 'ui/menu_settings_page.dart';
+import 'ui/mods_page.dart';
 import 'ui/nup_page.dart';
 import 'ui/scope.dart';
 import 'ui/send_page.dart';
@@ -69,11 +70,14 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int index = 0;
   final opened = <int>{};
-  static const _kept = 7;
+  static const _kept = 8;
+
+  static const _transfers = 7;
 
   static const dests = [
     _Dest('Card', Icons.sd_card_outlined, Icons.sd_card, CardPage()),
     _Dest('Games', Icons.grid_view_outlined, Icons.grid_view, GamesPage()),
+    _Dest('Mods', Icons.extension_outlined, Icons.extension, ModsPage()),
     _Dest('Download art', Icons.download_outlined, Icons.download, ArtPage()),
     _Dest('Styles', Icons.palette_outlined, Icons.palette, StylesPage()),
     _Dest('Views', Icons.view_carousel_outlined, Icons.view_carousel, ViewsPage()),
@@ -106,8 +110,11 @@ class _HomeShellState extends State<HomeShell> {
             ),
           IconButton(
             tooltip: 'Light or dark',
-            icon: Icon(Theme.of(context).brightness == Brightness.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
-            onPressed: () => s.setThemeMode(Theme.of(context).brightness == Brightness.dark ? ThemeMode.light : ThemeMode.dark),
+            icon: Icon(
+              Theme.of(context).brightness == Brightness.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+            ),
+            onPressed: () =>
+                s.setThemeMode(Theme.of(context).brightness == Brightness.dark ? ThemeMode.light : ThemeMode.dark),
           ),
           IconButton(
             tooltip: 'Companion settings',
@@ -137,9 +144,9 @@ class _HomeShellState extends State<HomeShell> {
                     destinations: [
                       for (final (k, d) in dests.indexed)
                         NavigationRailDestination(
-                          icon: k == 6 && s.queue.waiting > 0
+                          icon: k == _transfers && s.queue.waiting > 0
                               ? Badge(label: Text('${s.queue.waiting}'), child: Icon(d.icon))
-                              : k == 6 && s.queue.failed > 0
+                              : k == _transfers && s.queue.failed > 0
                               ? Badge(backgroundColor: scheme.error, label: const Text('!'), child: Icon(d.icon))
                               : Icon(d.icon),
                           selectedIcon: Icon(d.selected),
@@ -160,7 +167,7 @@ class _HomeShellState extends State<HomeShell> {
                   builder: (context, _) =>
                       s.queue.running ? LinearProgressIndicator(value: s.queue.progress) : const SizedBox(height: 4),
                 ),
-                // (the pages that work for minutes, from the eighth on, stay as they are while another is shown)
+                // (the pages that work for minutes, from _kept on, stay as they are while another is shown)
                 Expanded(
                   child: IndexedStack(
                     index: index < _kept ? 0 : index - _kept + 1,

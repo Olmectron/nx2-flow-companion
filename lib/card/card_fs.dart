@@ -35,6 +35,9 @@ abstract class CardFs {
   Future<void> mkdirs(String dir);
   Future<void> deleteFile(String path);
 
+  /// A file given another name, in the same folder. Nothing may be there under it.
+  Future<void> rename(String from, String to);
+
   /// A folder and everything in it.
   Future<void> deleteTree(String dir);
 

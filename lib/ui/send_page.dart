@@ -145,7 +145,7 @@ class _SendPageState extends State<SendPage> {
     final n = c ? (size + kPartSize - 1) ~/ kPartSize : 1;
     if (n > kMostParts) return 'It would be $n parts, and the menu reads $kMostParts at most.';
     if (n > 1) {
-      return 'In $n parts of up to 4 GB ($name.001 and on), which ${nup ? 'the menu and the game loader read' : 'the menu reads'} as the one file'
+      return 'In $n parts of up to 4 GB ($name.001 and on), which the menu and the game loader read as the one file'
           '${split == Cut.auto ? ': the card is FAT32.' : '.'}$_newer';
     }
     if (dest.to == ExtractTo.receiver && size >= kTooLarge && split == Cut.auto) {
@@ -157,7 +157,7 @@ class _SendPageState extends State<SendPage> {
   }
 
   /// (NSP and XCI in parts came to the menu later than NUP in parts)
-  String get _newer => nup ? '' : ' It needs a nx2-flow that reads an NSP or XCI in parts (after 0.6.4).';
+  String get _newer => nup ? '' : ' It needs a nx2-flow newer than 0.6.4.';
 
   bool get can {
     if (folder != null) {
@@ -221,8 +221,8 @@ class _SendPageState extends State<SendPage> {
         Text('Send a game to the card', style: t.textTheme.headlineSmall),
         const SizedBox(height: 4),
         Text(
-          'Puts a NUP, NSP or XCI, or a game folder already unpacked, in the menu\'s games folder (the one menu.cfg names), ready to be listed. A NUP runs with the game loader; an NSP or XCI is unpacked for '
-          'LayeredFS by the menu (or here, on the Unpack page). The file you give isn\'t changed, and nothing on the card is written over.',
+          'Puts a NUP, NSP or XCI, or a game folder already unpacked, in the menu\'s games folder (the one menu.cfg names), ready to be listed. With the game loader it plays as it is; for LayeredFS the menu unpacks '
+          'an NSP or XCI (or it is done here, on the Unpack page). The file you give isn\'t changed, and nothing on the card is written over.',
           style: t.textTheme.bodyMedium,
         ),
         const SectionTitle('The game'),
@@ -265,7 +265,7 @@ class _SendPageState extends State<SendPage> {
           ),
         ),
         if (folder == null && parts.isNotEmpty && !nup) ...[
-          const SectionTitle('The console\'s keys (it unpacks an NSP or XCI with them)'),
+          const SectionTitle('The console\'s keys (it reads an NSP or XCI with them)'),
           _box(
             KeysBox(
               dest: dest,
@@ -273,7 +273,7 @@ class _SendPageState extends State<SendPage> {
               working: working,
               onPicked: (f) => setState(() => keysPath = f),
               text:
-                  'nx2-flow needs your own console\'s prod.keys on its card to unpack this game. If it hasn\'t them yet, they can be sent '
+                  'nx2-flow needs your own console\'s prod.keys on its card to play or unpack this game. If it hasn\'t them yet, they can be sent '
                   'from here; the game itself is sent without them.',
             ),
           ),

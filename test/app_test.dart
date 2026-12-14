@@ -35,6 +35,7 @@ void main() {
 
       for (final page in [
         'Games',
+        'Mods',
         'Download art',
         'Styles',
         'Views',

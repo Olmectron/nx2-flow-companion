@@ -374,6 +374,7 @@ class FtpClient implements CardFs {
     }
   });
 
+  @override
   Future<void> rename(String from, String to) => _op(() async {
     var r = await _cmd('RNFR $from');
     if (r.code == 350) r = await _cmd('RNTO $to');
