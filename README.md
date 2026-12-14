@@ -42,7 +42,7 @@ needs internet access:
   folder's picture (`/nx2-flow/folders/<name>.png`, 256×256) is made of a picture file, a game's icon or a
   SteamGridDB picture.
 - **Menu settings** (`/nx2-flow/menu.cfg`): style, endless shelf, covers, cases, theme, renderer, sounds and music
-  levels, games folder, how games start. Keys the companion doesn't know are kept.
+  levels, games folder, how Switch 2 games and Switch games start. Keys the companion doesn't know are kept.
 - **Send a game**: a NUP, NSP or XCI, or a game folder already unpacked, put in the menu's games folder as it is (SD card, FTP, nx2-flow's receiver or a folder),
   joined when it is in parts. A file of 4 GB or more goes in parts (`Game.nup.001`, `Game.nsp.001`, ... of 4,294,901,760 bytes) to a FAT32 card by
   itself, or whenever asked; an NSP or XCI in parts needs a nx2-flow that reads them (after 0.6.4). The card's type is the one the
@@ -54,7 +54,8 @@ needs internet access:
   XCI asks for your console's `prod.keys`, which is read where it is (only its place is remembered) and sent nowhere, unless you press
   Send: then it is put in `/switch/prod.keys` of your card or console, where nx2-flow reads it. Keys that are there already and are
   not the same are replaced only if you say so. The Send a game page offers it too, for an NSP or XCI.
-  An update's NSP can be put in, and a dump of several games asks which. On a FAT32 card a `romfs.bin` of 4 GB or more goes in parts (`romfs.bin/00`, `01`, ...), which
+  An update's NSP and the game's DLC (0.7.0) can be put in, and a dump of several games asks which. 64-bit Switch games need no
+  unpacking with nx2-flow 0.8.0: its game loader plays NSP and XCI files as they are. On a FAT32 card a `romfs.bin` of 4 GB or more goes in parts (`romfs.bin/00`, `01`, ...), which
   kaiHEN reads as the one file (not tried on a FAT32 card yet). Not read: sparse RomFS, NCA2, and
   tickets tied to one console, as in the menu.
 - **Serve games** (0.6.0, highly experimental, at your own risk): a folder of games on this computer served to the console

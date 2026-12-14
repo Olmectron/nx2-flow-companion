@@ -82,8 +82,20 @@ class _MenuSettingsPageState extends State<MenuSettingsPage> {
                           onChanged: (x) => set('style', x!),
                         ),
                       ),
-                      onOff('endless', 'Endless shelf', 'Past the last game the first comes again', onWord: 'on', offWord: 'off'),
-                      onOff('covers', 'Covers', 'Off: every game shows its own icon', onWord: 'shown', offWord: 'hidden'),
+                      onOff(
+                        'endless',
+                        'Endless shelf',
+                        'Past the last game the first comes again',
+                        onWord: 'on',
+                        offWord: 'off',
+                      ),
+                      onOff(
+                        'covers',
+                        'Covers',
+                        'Off: every game shows its own icon',
+                        onWord: 'shown',
+                        offWord: 'hidden',
+                      ),
                       onOff('cases', 'Cases', 'Off: covers are flat pictures', onWord: 'on', offWord: 'off'),
                       onOff(
                         'theme',
@@ -149,17 +161,31 @@ class _MenuSettingsPageState extends State<MenuSettingsPage> {
                           onChanged: (_) => setState(() => dirty = true),
                         ),
                       ),
-                      ListTile(
-                        title: const Text('How games start'),
-                        trailing: SegmentedButton<String>(
-                          segments: const [
-                            ButtonSegment(value: 'layered', label: Text('LayeredFS')),
-                            ButtonSegment(value: 'loader', label: Text('Game loader')),
-                          ],
-                          selected: {c.get('start') == 'loader' ? 'loader' : 'layered'},
-                          onSelectionChanged: (x) => set('start', x.first),
+                      // (the menu's two rows of Settings > Starting games)
+                      for (final (key, title, help, otherwise) in const [
+                        ('start', 'Switch 2 games start with', 'A game\'s own options can say otherwise', 'layered'),
+                        (
+                          'start_switch',
+                          'Switch games start with',
+                          'From nx2-flow 0.8.0. 32-bit games always start through LayeredFS',
+                          'loader',
                         ),
-                      ),
+                      ])
+                        ListTile(
+                          title: Text(title),
+                          subtitle: Text(help),
+                          trailing: SegmentedButton<String>(
+                            key: ValueKey(key),
+                            segments: const [
+                              ButtonSegment(value: 'layered', label: Text('LayeredFS')),
+                              ButtonSegment(value: 'loader', label: Text('Game loader')),
+                            ],
+                            selected: {
+                              const {'layered', 'loader'}.contains(c.get(key)) ? c.get(key) : otherwise,
+                            },
+                            onSelectionChanged: (x) => set(key, x.first),
+                          ),
+                        ),
                       onOff(
                         'whole',
                         'Whole RomFS',
@@ -188,6 +214,7 @@ class _MenuSettingsPageState extends State<MenuSettingsPage> {
                               'fps',
                               'renderer',
                               'start',
+                              'start_switch',
                               'whole',
                               'sounds',
                               'music',

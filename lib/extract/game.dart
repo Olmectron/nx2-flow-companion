@@ -1,6 +1,6 @@
 // A game ready to be written as a game folder for kaiHEN's LayeredFS, as nx2-flow's menu unpacks it on the console
 // (menu/source/extract.cpp): exefs/ (with an empty <name>.stub for each module it hasn't), romfs.bin, info.txt, icon.jpg,
-// control.nacp; and its add-on content, aoc/<title id>/romfs.bin, which nx2-flow's game loader reads (LayeredFS doesn't).
+// control.nacp; and its add-on content, aoc/<title id>/romfs.bin, which nx2-flow 0.8.0 gives the game.
 
 import 'dart:convert';
 import 'dart:typed_data';

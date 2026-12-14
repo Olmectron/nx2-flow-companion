@@ -179,7 +179,9 @@ class _ExtractPageState extends State<ExtractPage> {
           child: ListTile(
             leading: const Icon(Icons.layers_outlined),
             title: const Text('LayeredFS mode only'),
-            subtitle: const Text('Needs kaiHEN with LayeredFS. For games you own, dumped from your own console or cards.'),
+            subtitle: const Text(
+              'Needs kaiHEN with LayeredFS. For games you own, dumped from your own console or cards.',
+            ),
           ),
         ),
         const SectionTitle('The game'),
@@ -321,8 +323,8 @@ class _ExtractPageState extends State<ExtractPage> {
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(
-                      'The DLC goes in the game\'s folder as aoc/<its title id>/romfs.bin. nx2-flow\'s game loader reads it; '
-                      'LayeredFS doesn\'t.',
+                      'The DLC goes in the game\'s folder as aoc/<its title id>/romfs.bin, which nx2-flow 0.8.0 gives the game '
+                      'both ways: with its game loader, and through LayeredFS with the Service stand-in on.',
                       style: t.textTheme.bodySmall,
                     ),
                   ),
@@ -342,7 +344,8 @@ class _ExtractPageState extends State<ExtractPage> {
             asks: cut == Cut.auto && !dest.typeKnown,
             text: switch (cut) {
               Cut.never => 'romfs.bin is one file, whatever its size. A FAT32 card takes none of 4 GB or more.',
-              Cut.always => 'romfs.bin in parts of up to 4 GB (romfs.bin/00 and on), when it is larger than one. $_tried',
+              Cut.always =>
+                'romfs.bin in parts of up to 4 GB (romfs.bin/00 and on), when it is larger than one. $_tried',
               Cut.auto =>
                 dest.cardType == CardType.fat32
                     ? 'This card is FAT32: a romfs.bin of 4 GB or more goes in parts (romfs.bin/00 and on). $_tried'

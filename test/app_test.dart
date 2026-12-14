@@ -69,4 +69,44 @@ void main() {
       tmp.deleteSync(recursive: true);
     });
   }
+
+  testWidgets('Menu settings: Switch 2 games and Switch games each have their own way to start', (tester) async {
+    tester.view.physicalSize = const Size(1360, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final tmp = Directory.systemTemp.createTempSync('nx2w');
+    makeFakeCard('${tmp.path}/card');
+    late AppState state;
+    await tester.runAsync(() async {
+      state = AppState(Prefs(), TransferQueue(Directory('${tmp.path}/out')))..builtins = await loadBuiltins();
+    });
+    await tester.pumpWidget(CompanionApp(state: state));
+    await tester.runAsync(() => state.connectSd('${tmp.path}/card'));
+    await tester.pump();
+    await tester.tap(find.descendant(of: find.byType(NavigationRail), matching: find.text('Menu settings')));
+    await tester.pumpAndSettle();
+    Finder row(String key) => find.byKey(ValueKey(key));
+    Set<String> chosen(String key) => tester.widget<SegmentedButton<String>>(row(key)).selected;
+    // (nothing in menu.cfg: what nx2-flow does by itself)
+    expect(chosen('start'), {'layered'});
+    expect(chosen('start_switch'), {'loader'});
+    await tester.ensureVisible(row('start_switch'));
+    await tester.tap(find.descendant(of: row('start_switch'), matching: find.text('LayeredFS')));
+    await tester.pumpAndSettle();
+    expect(chosen('start_switch'), {'layered'});
+    expect(chosen('start'), {'layered'});
+    await tester.tap(find.byType(FloatingActionButton));
+    final cfg = File('${tmp.path}/card/nx2-flow/menu.cfg');
+    for (var i = 0; i < 200 && !(cfg.existsSync() && cfg.readAsStringSync().contains('start_switch')); i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pump();
+    }
+    final lines = cfg.readAsLinesSync();
+    expect(lines, contains('start_switch=layered'));
+    expect(lines, contains('zzz_unknown=kept'));
+    expect(lines.where((l) => l.startsWith('start=')), isEmpty);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.runAsync(() => state.disconnect());
+    tmp.deleteSync(recursive: true);
+  });
 }

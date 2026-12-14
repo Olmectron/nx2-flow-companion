@@ -117,7 +117,11 @@ void main() {
       for (var k = 0; k < 5; k++) {
         put('$mods/Night lanterns/romfs/Model/lamp$k.bin', 300 << 10);
       }
-      put('$mods/Night lanterns/exefs/60fps-lanterns.pchtxt', 0, '@nsobid-$build\n@enabled\n00001000 1F2003D5\n'.codeUnits);
+      put(
+        '$mods/Night lanterns/exefs/60fps-lanterns.pchtxt',
+        0,
+        '@nsobid-$build\n@enabled\n00001000 1F2003D5\n'.codeUnits,
+      );
       put('$mods/Winter coat.zip');
       state = AppState(Prefs()..v = {'modsFolder': mods}, TransferQueue(Directory('${tmp.path}/out')))
         ..builtins = await loadBuiltins();
@@ -157,6 +161,32 @@ void main() {
     expect(File('$home/game.cfg').readAsStringSync(), contains('modson=Autumn colours|Quiet rain|Night lanterns'));
     expect(File('$home/modsets/Night lanterns/Model/lamp4.bin').lengthSync(), 300 << 10);
     expect(File('$home/exefs_patches/Night lanterns/$build.ips32').existsSync(), true);
+    await tester.runAsync(() => state.disconnect());
+    tmp.deleteSync(recursive: true);
+  });
+
+  // The Menu settings page, how games start in it.
+  testWidgets('the Menu settings page', (tester) async {
+    tester.view.physicalSize = const Size(1360, 1290);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final tmp = shotsFolder();
+    final card = '${tmp.path}/card';
+    late AppState state;
+    await tester.runAsync(() async {
+      await loadFonts();
+      File('$card/nx2-flow/menu.cfg')
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync('games=/nx2-flow/games\nstyle=coverflow\n');
+      Directory('$card/nx2-flow/games').createSync();
+      state = AppState(Prefs(), TransferQueue(Directory('${tmp.path}/out')))..builtins = await loadBuiltins();
+    });
+    await tester.pumpWidget(CompanionApp(state: state));
+    await tester.runAsync(() => state.connectSd(card));
+    await tester.pump();
+    await tester.tap(find.descendant(of: find.byType(NavigationRail), matching: find.text('Menu settings')));
+    await tester.pumpAndSettle();
+    await expectLater(find.byType(CompanionApp), matchesGoldenFile('shots/companion-settings.png'));
     await tester.runAsync(() => state.disconnect());
     tmp.deleteSync(recursive: true);
   });
