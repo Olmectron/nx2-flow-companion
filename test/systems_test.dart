@@ -21,7 +21,7 @@ void main() {
   });
 
   test('a network inside the computer is known by its name', () {
-    for (final n in ['vEthernet (WSL)', 'docker0', 'br-1a2b3c', 'virbr0', 'veth12ab', 'tun0', 'utun3', 'tailscale0', 'Tailscale', 'vmnet8']) {
+    for (final n in ['vEthernet (WSL)', 'docker0', 'lo', 'br-1a2b3c', 'virbr0', 'veth12ab', 'tun0', 'utun3', 'tailscale0', 'Tailscale', 'vmnet8']) {
       expect(innerName(n), isTrue, reason: n);
     }
     expect(innerName('bridge100'), isFalse); // (a Mac that shares its network over a cable: a console may be there)

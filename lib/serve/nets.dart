@@ -14,7 +14,7 @@ bool innerName(String adapter) =>
       r'vethernet|virtual|vmware|vbox|docker|loopback|wireguard|tailscale|zerotier|hamachi',
       caseSensitive: false,
     ).hasMatch(adapter) ||
-    RegExp(r'^(br-|veth|virbr|lxc|lxd|podman|cni|tun|tap|utun|wg|zt|vnic|vmnet)').hasMatch(adapter);
+    RegExp(r'^(lo\d*$|br-|veth|virbr|lxc|lxd|podman|cni|tun|tap|utun|wg|zt|vnic|vmnet)').hasMatch(adapter);
 
 /// The Wi-Fi devices of a Mac, from `networksetup -listallhardwareports`.
 Set<String> macWifi(String ports) => {
