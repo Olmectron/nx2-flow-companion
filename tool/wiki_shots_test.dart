@@ -3,7 +3,6 @@
 // They are written to tool/shots/ (not kept in the repository). The folder's name and the networks shown are made up too.
 
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
