@@ -2,25 +2,24 @@
 // window being drawn never keeps a game waiting for its files; the network of its own is a few small answers, and runs here.
 
 import 'dart:async';
-import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 
+import 'awake.dart';
 import 'game_server.dart';
 import 'lone_network.dart';
+import 'nets.dart';
 
 /// One of this computer's addresses on a local network.
 class LocalNet {
-  LocalNet(this.adapter, this.address);
+  LocalNet(this.adapter, this.address, {bool? wireless}) : wireless = wireless ?? wirelessName(adapter);
   final String adapter, address;
-
-  /// Told by the adapter's name, which is all there is to go by.
-  bool get wireless => RegExp(r'wi-?fi|wlan|wireless|inal[aá]mbric|802\.11', caseSensitive: false).hasMatch(adapter);
+  final bool wireless;
 
   /// A network inside this computer (a virtual machine's): no console is on it.
-  bool get inner => RegExp(r'vethernet|virtual|vmware|vbox|docker|loopback', caseSensitive: false).hasMatch(adapter);
+  bool get inner => innerName(adapter);
 }
 
 /// Networks given in place of this computer's own (for the guide's pictures, made by a test).
@@ -31,27 +30,16 @@ Future<List<LocalNet>> localNets() async {
   if (pretendNets != null) return pretendNets!;
   final out = <LocalNet>[];
   try {
+    final mac = await wifiOfThisMac();
     for (final i in await NetworkInterface.list(type: InternetAddressType.IPv4)) {
       for (final a in i.addresses) {
-        if (isPrivateAddress(a)) out.add(LocalNet(i.name, a.address));
+        if (isPrivateAddress(a)) out.add(LocalNet(i.name, a.address, wireless: mac.contains(i.name) ? true : null));
       }
     }
   } catch (_) {}
   int rank(LocalNet n) => n.inner ? 2 : (n.wireless ? 1 : 0);
   out.sort((a, b) => rank(a) != rank(b) ? rank(a) - rank(b) : a.address.compareTo(b.address));
   return out;
-}
-
-/// This computer kept from sleeping while a console may be reading a game from it (Windows; it is this thread's wish, and
-/// ends with the program).
-void _keepAwake(bool on) {
-  if (!Platform.isWindows) return;
-  try {
-    final wish = DynamicLibrary.open(
-      'kernel32.dll',
-    ).lookupFunction<Uint32 Function(Uint32), int Function(int)>('SetThreadExecutionState');
-    wish(on ? 0x80000001 : 0x80000000); // (ES_CONTINUOUS, with ES_SYSTEM_REQUIRED or without)
-  } catch (_) {}
 }
 
 void _keep(List<String> log, String text) {
@@ -109,7 +97,7 @@ class GameServing extends ChangeNotifier {
         this.port = m['port'] as int;
         running = true;
         starting = false;
-        _keepAwake(true);
+        keepAwake(true);
         if (!started.isCompleted) started.complete();
       }
       if (m['failed'] case final String why) {
@@ -147,7 +135,7 @@ class GameServing extends ChangeNotifier {
   }
 
   void _ended() {
-    if (running) _keepAwake(false);
+    if (running) keepAwake(false);
     running = starting = false;
     listening = [];
     peers = [];

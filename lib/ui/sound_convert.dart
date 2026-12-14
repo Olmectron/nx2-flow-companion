@@ -7,10 +7,11 @@ import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
 import '../sound/wav.dart';
+import 'pick.dart';
 import 'scope.dart';
 
 Future<void> convertSound(BuildContext context) async {
-  final f = await openFile(
+  final f = await pickFile(
     acceptedTypeGroups: const [
       XTypeGroup(label: 'WAV', extensions: ['wav']),
     ],

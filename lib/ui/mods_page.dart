@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import '../app_state.dart';
 import '../model/library.dart';
 import '../model/mods.dart';
+import 'pick.dart';
 import 'scope.dart';
 
 class ModsPage extends StatefulWidget {
@@ -147,7 +148,7 @@ class _ModsPageState extends State<ModsPage> {
 
   Future<void> _pickFile() async {
     // (macOS wants the kinds by its own names for them, and has none for these: any file is let through, and looked at after)
-    final f = await openFile(
+    final f = await pickFile(
       acceptedTypeGroups: [
         if (!Platform.isMacOS)
           const XTypeGroup(label: 'Mods and patches', extensions: ['zip', 'ips', 'ips32', 'pchtxt', 'nxh'])

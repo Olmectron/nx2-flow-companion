@@ -13,6 +13,7 @@ import '../send/send_game.dart';
 import 'cut_box.dart';
 import 'destination.dart';
 import 'keys_box.dart';
+import 'pick.dart';
 import 'scope.dart';
 
 class ExtractPage extends StatefulWidget {
@@ -62,9 +63,9 @@ class _ExtractPageState extends State<ExtractPage> {
   Future<void> _pick({bool many = false}) async {
     List<String> got;
     if (many) {
-      got = sortParts((await openFiles()).map((f) => f.path).toList());
+      got = sortParts((await pickFiles()).map((f) => f.path).toList());
     } else {
-      final f = await openFile(
+      final f = await pickFile(
         acceptedTypeGroups: const [
           XTypeGroup(label: 'Games (NUP, NSP, XCI)', extensions: ['nup', 'nsp', 'xci']),
         ],
@@ -264,7 +265,7 @@ class _ExtractPageState extends State<ExtractPage> {
                       onPressed: working
                           ? null
                           : () async {
-                              final f = await openFile(
+                              final f = await pickFile(
                                 acceptedTypeGroups: const [
                                   XTypeGroup(label: 'Its update (NSP)', extensions: ['nsp']),
                                 ],
@@ -294,7 +295,7 @@ class _ExtractPageState extends State<ExtractPage> {
                       onPressed: working
                           ? null
                           : () async {
-                              final got = await openFiles(
+                              final got = await pickFiles(
                                 acceptedTypeGroups: const [
                                   XTypeGroup(label: 'Its DLC (NSP)', extensions: ['nsp']),
                                 ],

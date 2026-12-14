@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 
 import '../styles/catalogue.dart';
 import '../transfer/style_package.dart';
+import 'pick.dart';
 import 'scope.dart';
 
 /// A picture as large as the window takes it.
@@ -220,7 +221,7 @@ Future<void> showShareStyle(BuildContext context, {String? cardFolder}) async {
       );
       if (from == null) return;
       if (from == 'zip') {
-        final f = await openFile(
+        final f = await pickFile(
           acceptedTypeGroups: const [
             XTypeGroup(label: 'Style (.zip)', extensions: ['zip']),
           ],

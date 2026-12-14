@@ -19,7 +19,7 @@ Future<List<FoundCard>> findCards() async {
     }
   } else {
     final user = Platform.environment['USER'] ?? '';
-    final parents = Platform.isMacOS ? ['/Volumes'] : ['/media/$user', '/run/media/$user', '/media', '/mnt'];
+    final parents = Platform.isMacOS ? ['/Volumes'] : [if (user.isNotEmpty) ...['/media/$user', '/run/media/$user'], '/media', '/mnt'];
     for (final parent in parents) {
       final d = Directory(parent);
       if (!d.existsSync()) continue;

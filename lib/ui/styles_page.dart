@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../model/styles.dart';
 import '../transfer/style_package.dart';
+import 'pick.dart';
 import 'shared_styles.dart';
 import 'sound_convert.dart';
 import 'scope.dart';
@@ -16,7 +17,7 @@ class StylesPage extends StatelessWidget {
     StylePackage pkg;
     try {
       if (zip) {
-        final f = await openFile(
+        final f = await pickFile(
           acceptedTypeGroups: const [
             XTypeGroup(label: 'Style (.zip)', extensions: ['zip']),
           ],

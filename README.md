@@ -79,9 +79,11 @@ file. Nothing of the card is sent anywhere but to the card: no game files, no ke
 From this repository's Releases (or the artifacts of a run of the `build` workflow):
 
 - **Windows**: `nx2-flow-companion-windows-setup.exe` installs it for your user (no administrator) and starts it. Or
-  unzip `nx2-flow-companion-windows-portable.zip` anywhere and double-click `nx2-flow-companion.exe`.
-- **macOS**: unzip and open `nx2-flow companion.app`. It isn't signed by a developer: the first time, right-click it
-  and choose Open.
+  unzip `nx2-flow-companion-windows-portable.zip` anywhere and double-click `nx2-flow-companion.exe`. Windows may say it
+  protected your PC, since it isn't signed: More info > Run anyway.
+- **macOS**: unzip and open `nx2-flow companion.app`. It isn't signed by a developer, so macOS stops it the first
+  time. On macOS 15 or later: open it once, then System Settings > Privacy & Security > Open Anyway. Before that:
+  right-click it and choose Open. Allow it on the local network when macOS asks, or it can't reach the console.
 - **Linux**: `nx2-flow-companion-linux-x86_64.AppImage`: make it executable (`chmod +x`, or the file's Properties) and
   double-click it. The `.tar.gz` holds the same program as a folder.
 

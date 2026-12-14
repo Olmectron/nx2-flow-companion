@@ -160,11 +160,15 @@ Uint8List styleZip(StylePackage s) {
   return Uint8List.fromList(ZipEncoder().encode(a));
 }
 
-/// A page opened in the computer's own browser.
+/// A page opened in the computer's own browser. Where no browser can be opened, the address is said, to be typed.
 Future<void> openPage(String url) async {
-  if (Platform.isWindows) {
-    await Process.start('rundll32', ['url.dll,FileProtocolHandler', url]);
-  } else {
-    await Process.start(Platform.isMacOS ? 'open' : 'xdg-open', [url]);
+  try {
+    if (Platform.isWindows) {
+      await Process.start('rundll32', ['url.dll,FileProtocolHandler', url]);
+    } else {
+      await Process.start(Platform.isMacOS ? '/usr/bin/open' : 'xdg-open', [url]);
+    }
+  } on ProcessException {
+    throw StyleProblem('No browser could be opened from here. The page is $url');
   }
 }

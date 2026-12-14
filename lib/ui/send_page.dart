@@ -15,6 +15,7 @@ import '../send/send_game.dart';
 import 'cut_box.dart';
 import 'destination.dart';
 import 'keys_box.dart';
+import 'pick.dart';
 import 'scope.dart';
 
 class SendPage extends StatefulWidget {
@@ -60,9 +61,9 @@ class _SendPageState extends State<SendPage> {
   Future<void> _pick({required bool many}) async {
     final List<String> got;
     if (many) {
-      got = sortParts((await openFiles()).map((f) => f.path).toList());
+      got = sortParts((await pickFiles()).map((f) => f.path).toList());
     } else {
-      final f = await openFile(
+      final f = await pickFile(
         acceptedTypeGroups: const [
           XTypeGroup(label: 'Games (NUP, NSP, XCI)', extensions: ['nup', 'nsp', 'xci']),
         ],

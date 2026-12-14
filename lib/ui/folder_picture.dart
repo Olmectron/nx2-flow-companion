@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../model/library.dart';
 import '../sgdb/sgdb.dart';
+import 'pick.dart';
 import 'scope.dart';
 
 /// The folder's picture as it is on the card; tapped, it opens the dialog that changes it.
@@ -145,7 +146,7 @@ class _FolderPictureDialogState extends State<_FolderPictureDialog> {
                   onPressed: busy
                       ? null
                       : () => _use(() async {
-                          final f = await openFile(
+                          final f = await pickFile(
                             acceptedTypeGroups: const [
                               XTypeGroup(label: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp']),
                             ],

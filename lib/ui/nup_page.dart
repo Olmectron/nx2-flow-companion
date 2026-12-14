@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
 import '../nup/lz4b_repack.dart';
+import 'pick.dart';
 import 'scope.dart';
 
 const kHellmewPr = 'https://github.com/Olmectron/nx2-flow/pull/69';
@@ -48,10 +49,10 @@ class _NupPageState extends State<NupPage> {
     ];
     List<String> got;
     if (many) {
-      got = (await openFiles(acceptedTypeGroups: const [XTypeGroup(label: 'NUP parts')])).map((f) => f.path).toList();
+      got = (await pickFiles(acceptedTypeGroups: const [XTypeGroup(label: 'NUP parts')])).map((f) => f.path).toList();
       got.sort(); // (Game.nup.001, Game.nup.002, ...: their names put them in order)
     } else {
-      final f = await openFile(acceptedTypeGroups: types);
+      final f = await pickFile(acceptedTypeGroups: types);
       got = f == null ? [] : [f.path];
     }
     if (got.isEmpty) return;

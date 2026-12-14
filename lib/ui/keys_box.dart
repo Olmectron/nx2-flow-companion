@@ -10,6 +10,7 @@ import '../extract/nsp_game.dart';
 import '../extract/run.dart';
 import '../send/send_keys.dart';
 import 'destination.dart';
+import 'pick.dart';
 import 'scope.dart';
 
 /// The file chosen before, while it is there.
@@ -41,7 +42,7 @@ class _KeysBoxState extends State<KeysBox> {
 
   Future<void> _pick() async {
     final s = AppScope.read(context);
-    final f = await openFile(
+    final f = await pickFile(
       acceptedTypeGroups: const [
         XTypeGroup(label: 'prod.keys', extensions: ['keys', 'txt']),
       ],
