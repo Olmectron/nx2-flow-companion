@@ -47,6 +47,8 @@ class TransferPage extends StatelessWidget {
                           icon: const Icon(Icons.upload),
                           label: const Text('Send now'),
                         ),
+                        if (q.running)
+                          OutlinedButton(onPressed: q.stopping ? null : q.stop, child: const Text('Stop')),
                         OutlinedButton(
                           onPressed: q.failed == 0 ? null : q.retryFailed,
                           child: const Text('Try the failed again'),

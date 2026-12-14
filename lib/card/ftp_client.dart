@@ -50,6 +50,10 @@ class FtpClient implements CardFs {
   bool _mlsd = false;
   final Set<String> _made = {};
   Future<void> _queue = Future.value();
+  Socket? _writing; // (the data connection of the file being written now)
+  bool _stopping = false;
+  // (how long a large piece of a game may take to go out before the card counts as stuck)
+  static const _stuck = Duration(minutes: 2);
 
   @override
   String get label => 'ftp://$host:$port';
@@ -320,30 +324,51 @@ class FtpClient implements CardFs {
     return Uint8List.sublistView(all, offset, min(all.length, offset + length));
   });
 
+  /// Stops the file being written by [write] now: its connection is closed at once, and the write ends with
+  /// "Stopped" (a transfer the user gave up on). Files waiting behind it aren't touched.
+  void abort() {
+    _stopping = true;
+    _writing?.destroy();
+  }
+
   @override
-  Future<void> write(String path, Uint8List bytes, {Progress? progress}) => _op(() async {
-    await _mkdirs(cardParent(path));
-    final data = await _passive();
-    final r = await _cmd('STOR $path');
-    if (!r.preliminary && !r.ok) {
-      data.destroy();
-      throw FtpException('The card refused $path: $r');
-    }
-    const step = 64 * 1024;
-    for (var at = 0; at < bytes.length; at += step) {
-      final end = min(at + step, bytes.length);
-      data.add(Uint8List.sublistView(bytes, at, end));
-      await data.flush();
-      progress?.call(end, bytes.length);
-    }
-    await data.close();
-    data.destroy();
-    if (r.preliminary) {
-      final end = await _reply(const Duration(minutes: 2));
-      if (!end.ok) throw FtpException('Writing $path failed: $end');
-    }
-    if (bytes.isEmpty) progress?.call(0, 0);
-  });
+  Future<void> write(String path, Uint8List bytes, {Progress? progress}) {
+    _stopping = false;
+    return _op(() async {
+      await _mkdirs(cardParent(path));
+      var whole = false;
+      Socket? data;
+      try {
+        final d = data = _writing = await _passive();
+        final r = await _cmd('STOR $path');
+        if (!r.preliminary && !r.ok) throw FtpException('The card refused $path: $r');
+        const step = 64 * 1024;
+        for (var at = 0; at < bytes.length; at += step) {
+          if (_stopping) throw FtpException('Stopped');
+          final end = min(at + step, bytes.length);
+          d.add(Uint8List.sublistView(bytes, at, end));
+          // (a card that stops taking the file: TimeoutException, which drops the connection and tries once more)
+          await d.flush().timeout(timeout);
+          progress?.call(end, bytes.length);
+        }
+        await d.close().timeout(timeout);
+        if (_stopping) throw FtpException('Stopped');
+        if (r.preliminary) {
+          final end = await _reply(const Duration(minutes: 2));
+          if (!end.ok) throw FtpException('Writing $path failed: $end');
+        }
+        if (bytes.isEmpty) progress?.call(0, 0);
+        whole = true;
+      } catch (e) {
+        if (_stopping && e is! FtpException) throw FtpException('Stopped');
+        rethrow;
+      } finally {
+        data?.destroy();
+        _writing = null;
+        if (!whole) _drop(); // (the server may still be saying how that transfer ended)
+      }
+    });
+  }
 
   /// A file written as `body` gives it. Never tried twice: `body` can't give its bytes again.
   Future<void> store(String path, Future<void> Function(Future<void> Function(Uint8List)) body) => _locked(() async {
@@ -356,9 +381,9 @@ class FtpClient implements CardFs {
       if (!r.preliminary && !r.ok) throw FtpException('The card refused $path: $r');
       await body((b) async {
         d.add(b);
-        await d.flush();
+        await d.flush().timeout(_stuck);
       });
-      await d.close();
+      await d.close().timeout(_stuck);
       if (r.preliminary) {
         final end = await _reply(const Duration(minutes: 5));
         if (!end.ok) throw FtpException('Writing $path failed: $end');
