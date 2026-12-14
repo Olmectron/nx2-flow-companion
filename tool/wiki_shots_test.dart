@@ -26,12 +26,19 @@ Future<void> loadFonts() async {
   await icons.load();
 }
 
+/// (a folder whose path, which is in the pictures, says nothing of who made them)
+Directory shotsFolder() {
+  final d = Directory(Platform.isWindows ? 'C:/Users/Public/Example' : '/tmp/Example');
+  if (d.existsSync()) d.deleteSync(recursive: true);
+  return d..createSync(recursive: true);
+}
+
 void main() {
   testWidgets('the Serve games page', (tester) async {
     tester.view.physicalSize = const Size(1360, 860);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final tmp = Directory.systemTemp.createTempSync('nx2shots');
+    final tmp = shotsFolder();
     final games = Directory('${tmp.path}/Games')..createSync();
     late AppState state;
     pretendNets = [LocalNet('Ethernet', '192.168.0.67'), LocalNet('Wi-Fi', '192.168.1.24')];
@@ -80,7 +87,7 @@ void main() {
     tester.view.physicalSize = const Size(1360, 1180);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final tmp = Directory.systemTemp.createTempSync('nx2shots');
+    final tmp = shotsFolder();
     final card = '${tmp.path}/card', mods = '${tmp.path}/Mods';
     const id = '0400000000abc000', build = '0123456789abcdef0123456789abcdef01234567';
     void put(String path, [int size = 1, List<int>? bytes]) {
