@@ -84,6 +84,18 @@ String? resolveServed(String root, List<int> path) {
   return p.isWithin(root, full) ? full : null;
 }
 
+final _cutName = RegExp(r'^(.+\.(?:nsp|xci|nup))\.(\d{3})$', caseSensitive: false);
+
+/// The parts of a game's file cut for a FAT32 drive (Game.nsp.001, .002, ...), given the whole file's path: read and listed
+/// as the one file.
+List<String> cutPartsOf(String whole) {
+  final parts = <String>[];
+  while (parts.length < 100 && File('$whole.${'${parts.length + 1}'.padLeft(3, '0')}').existsSync()) {
+    parts.add('$whole.${'${parts.length + 1}'.padLeft(3, '0')}');
+  }
+  return parts;
+}
+
 /// A folder's entries as the reply to List has them.
 Uint8List listingOf(String folder) {
   final lines = <String>[];
@@ -100,6 +112,13 @@ Uint8List listingOf(String folder) {
         lines.add('D $name');
       }
     } else if (e is File) {
+      final cut = _cutName.firstMatch(name);
+      if (cut != null && cut.group(2) != '000') {
+        if (cut.group(2) != '001') continue;
+        final size = cutPartsOf(p.join(folder, cut.group(1)!)).fold<int>(0, (a, f) => a + File(f).lengthSync());
+        lines.add('F $size ${cut.group(1)}');
+        continue;
+      }
       lines.add('F ${e.lengthSync()} $name');
     }
   }
@@ -109,7 +128,11 @@ Uint8List listingOf(String folder) {
 /// A file, or a folder of parts read as one file.
 class ServedImage {
   ServedImage(String path) {
-    final paths = Directory(path).existsSync() ? [for (final n in partNames(path)) p.join(path, n)] : [path];
+    var paths = Directory(path).existsSync() ? [for (final n in partNames(path)) p.join(path, n)] : [path];
+    if (paths.length == 1 && paths[0] == path && !File(path).existsSync()) {
+      final cut = cutPartsOf(path);
+      if (cut.isNotEmpty) paths = cut;
+    }
     if (paths.isEmpty) throw FileSystemException('no parts in it', path);
     try {
       for (final f in paths) {
@@ -483,6 +506,13 @@ List<ServedGame> findServedGames(String folder) {
     for (final e in list) {
       if (found.length >= 300) return;
       final name = p.basename(e.path);
+      final cut = e is File ? _cutName.firstMatch(name) : null;
+      if (cut?.group(2) == '001') {
+        final parts = cutPartsOf(p.join(dir, cut!.group(1)!));
+        final size = parts.fold<int>(0, (a, f) => a + File(f).lengthSync());
+        final game = _servedFile('$under/${cut.group(1)}', size, parts.length);
+        if (game != null) found.add(game);
+      }
       if (!_gameFile.hasMatch(name)) continue;
       try {
         final parts = e is Directory ? partNames(e.path) : const <String>[];

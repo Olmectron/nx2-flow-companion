@@ -209,10 +209,20 @@ void main() {
     final cut = Directory('${dir.path}/Three.nup')..createSync();
     File('${cut.path}/00').writeAsBytesSync([1, 2, 3, 4]);
     File('${cut.path}/01').writeAsBytesSync([5]);
+    for (final (k, b) in [(1, 7), (2, 8), (3, 9)]) {
+      File('${dir.path}/Four.xci.00$k').writeAsBytesSync([b, b]);
+    }
+    expect(utf8.decode(listingOf(dir.path)).split('\n'), containsAll(['F 6 Four.xci', 'F 5 Three.nup', 'F 1 Two.xci']));
+    final image = ServedImage('${dir.path}/Four.xci'), out = Uint8List(4);
+    expect(image.size, 6);
+    expect(image.readInto(out, 0, 1, 4), true);
+    expect(out, [7, 8, 8, 9]);
+    image.close();
     final found = findServedGames('${tmp.path}/files');
     expect(found.map((g) => '${g.path} ${g.file} ${g.imageSize} ${g.parts} ${g.addOn}'), [
       '/One [0100000000010000][v0].nsp NSP 3 1 false',
       '/One [0100000000010800][v65536].NSP NSP 2 1 true',
+      '/sub/Four.xci XCI 6 3 false',
       '/sub/Three.nup NUP 5 2 false',
       '/sub/Two.xci XCI 1 1 false',
     ]);
