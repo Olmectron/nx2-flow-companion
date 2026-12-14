@@ -403,10 +403,17 @@ class GameServer {
   }
 }
 
-/// A game folder found under the folder that is served, as nx2-flow finds them: a romfs.bin (a file, or a folder of
-/// parts) with its exefs/ beside it, a few folders down at most.
+/// A game found under the folder that is served, as nx2-flow finds them: a folder with a romfs.bin (a file, or a folder of
+/// parts) and its exefs/ beside it, or a game's own file (.nsp, .xci or .nup: one file, or a folder of that name with the
+/// parts 00, 01, ...), a few folders down at most.
 class ServedGame {
-  ServedGame(this.path, this.title, this.imageSize, this.parts, this.hasCode);
+  ServedGame(this.path, this.title, this.imageSize, this.parts, this.hasCode, {this.file = '', this.addOn = false});
+
+  /// What kind of file it is ("NSP", "XCI", "NUP"). Empty: a game folder.
+  final String file;
+
+  /// A file whose name says it is an update or a DLC: it goes with a game, and isn't one.
+  final bool addOn;
 
   /// Under the served folder, with '/' between its names.
   final String path;
@@ -416,6 +423,25 @@ class ServedGame {
   /// How many parts its image is in (1: a file).
   final int parts;
   final bool hasCode;
+}
+
+final _gameFile = RegExp(r'\.(nsp|xci|nup)$', caseSensitive: false);
+final _titleInName = RegExp(r'[\[(]([0-9A-Fa-f]{16})[\])]');
+
+/// A game's own file told by its name and its size, or null when it isn't one.
+ServedGame? _servedFile(String under, int size, int parts) {
+  final name = p.posix.basename(under), kind = _gameFile.firstMatch(name);
+  if (kind == null || name.startsWith('.')) return null;
+  final id = _titleInName.firstMatch(name)?.group(1);
+  return ServedGame(
+    under,
+    name.substring(0, kind.start),
+    size,
+    parts,
+    true,
+    file: kind.group(1)!.toUpperCase(),
+    addOn: id != null && !id.endsWith('000'),
+  );
 }
 
 /// findServedGames in an isolate of its own. (Here, and not where it is asked for: what the isolate is given must hold
@@ -452,6 +478,19 @@ List<ServedGame> findServedGames(String folder) {
         } catch (_) {}
         found.add(ServedGame(under, title, size, romfs is File ? 1 : parts.length, names['exefs'] is Directory));
         return;
+      }
+    }
+    for (final e in list) {
+      if (found.length >= 300) return;
+      final name = p.basename(e.path);
+      if (!_gameFile.hasMatch(name)) continue;
+      try {
+        final parts = e is Directory ? partNames(e.path) : const <String>[];
+        final size = e is File ? e.lengthSync() : parts.fold<int>(0, (a, n) => a + File(p.join(e.path, n)).lengthSync());
+        final game = size > 0 ? _servedFile('$under/$name', size, e is File ? 1 : parts.length) : null;
+        if (game != null) found.add(game);
+      } on FileSystemException {
+        continue;
       }
     }
     if (depth >= 4) return;

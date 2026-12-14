@@ -95,7 +95,7 @@ class _ServePageState extends State<ServePage> {
     final s = AppScope.read(context);
     final at = folder.text.trim();
     if (!Directory(at).existsSync()) {
-      toast(context, 'Choose the folder that has the game folders first', error: true);
+      toast(context, 'Choose the folder that has the games first', error: true);
       return;
     }
     if (ticked.isEmpty) {
@@ -126,10 +126,11 @@ class _ServePageState extends State<ServePage> {
             Text('Games on this computer, played on the console', style: t.textTheme.headlineSmall),
             const SizedBox(height: 4),
             Text(
-              'Serves a folder of game folders (exefs/ and romfs.bin: what Unpack (LayeredFS) writes to a folder of this '
-              'computer) to a console on the same local network. In nx2-flow, Settings > Games from: PC lists them; a '
-              'game\'s small files are copied to the card, and its RomFS is read from here as it plays. The console needs '
-              'the nx2 fork of kaiHEN that reads an image from the network. Experimental.',
+              'Serves a folder of games to a console on the same local network; in nx2-flow, Settings > Games from: PC '
+              'lists them. With the game loader an .nsp, .xci or .nup plays as it is, read from here, and so does a game '
+              'folder. With LayeredFS a game has to be a folder (exefs/ and romfs.bin: what Unpack (LayeredFS) writes to a '
+              'folder of this computer) and the console needs the nx2 fork of kaiHEN that reads an image from the network. '
+              'Experimental.',
               style: t.textTheme.bodyMedium,
             ),
             const SizedBox(height: 12),
@@ -169,7 +170,7 @@ class _ServePageState extends State<ServePage> {
                             controller: folder,
                             enabled: !locked,
                             decoration: const InputDecoration(
-                              labelText: 'A folder with game folders in it',
+                              labelText: 'A folder with games in it (folders, NSP, XCI, NUP)',
                               border: OutlineInputBorder(),
                               isDense: true,
                             ),
@@ -186,22 +187,24 @@ class _ServePageState extends State<ServePage> {
                     ),
                     const SizedBox(height: 12),
                     if (looking)
-                      Text('Looking for game folders…', style: t.textTheme.bodyMedium)
+                      Text('Looking for games…', style: t.textTheme.bodyMedium)
                     else if (games == null)
                       Text('No folder chosen yet.', style: t.textTheme.bodyMedium)
                     else if (games!.isEmpty)
                       Text(
-                        'No game folders in it: one has a romfs.bin (a file, or a folder of parts 00, 01…) and its exefs/.',
+                        'No games in it: a game is an .nsp, .xci or .nup file, or a folder with a romfs.bin (a file, or a folder of '
+                        'parts 00, 01…) and its exefs/.',
                         style: t.textTheme.bodyMedium?.copyWith(color: t.colorScheme.error),
                       )
                     else ...[
-                      Text(games!.length == 1 ? '1 game folder' : '${games!.length} game folders', style: t.textTheme.titleSmall),
+                      Text(games!.length == 1 ? '1 game' : '${games!.length} games', style: t.textTheme.titleSmall),
                       const SizedBox(height: 4),
                       for (final g in games!.take(40))
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 2),
                           child: Text(
-                            '${g.title}  ·  ${humanSize(g.imageSize)}${g.parts > 1 ? ' in ${g.parts} parts' : ''}  ·  ${g.path}'
+                            '${g.title}  ·  ${g.file.isEmpty ? '' : '${g.addOn ? '${g.file}, an update or DLC' : g.file}  ·  '}'
+                            '${humanSize(g.imageSize)}${g.parts > 1 ? ' in ${g.parts} parts' : ''}  ·  ${g.path}'
                             '${g.hasCode ? '' : '  ·  no exefs/ beside it: nx2-flow takes it from the game\'s folder on the card'}',
                             style: t.textTheme.bodyMedium?.copyWith(color: g.hasCode ? null : t.colorScheme.error),
                           ),
@@ -292,7 +295,10 @@ class _ServePageState extends State<ServePage> {
                   FilledButton.tonalIcon(
                     onPressed: () async {
                       if (serving.peers.any((c) => c.reads > 0) &&
-                          !await _sure(context, 'A console is reading from this computer. A game that is running will stop.')) {
+                          !await _sure(
+                            context,
+                            'A console is reading from this computer. A game that is running will stop.',
+                          )) {
                         return;
                       }
                       await serving.stop();
@@ -386,7 +392,9 @@ class _ServePageState extends State<ServePage> {
                           ),
                           if (!network.running)
                             FilledButton.icon(
-                              onPressed: network.starting || lone == null || lone!.isEmpty ? null : () => network.start(lone!),
+                              onPressed: network.starting || lone == null || lone!.isEmpty
+                                  ? null
+                                  : () => network.start(lone!),
                               icon: const Icon(Icons.play_arrow),
                               label: Text(network.starting ? 'Checking the adapter…' : 'Start'),
                             )
@@ -422,7 +430,10 @@ class _ServePageState extends State<ServePage> {
                           style: t.textTheme.bodyMedium?.copyWith(color: t.colorScheme.error),
                         )
                       else
-                        Text('Not running. It is needed again every time this computer starts.', style: t.textTheme.bodyMedium),
+                        Text(
+                          'Not running. It is needed again every time this computer starts.',
+                          style: t.textTheme.bodyMedium,
+                        ),
                     ],
                   ],
                 ),

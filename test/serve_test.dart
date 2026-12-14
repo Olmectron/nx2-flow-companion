@@ -73,7 +73,9 @@ void main() {
     Directory('${tmp.path}/served/Whole Game/exefs').createSync(recursive: true);
     File('${tmp.path}/served/Whole Game/romfs.bin').writeAsBytesSync(image);
     File('${tmp.path}/served/Whole Game/exefs/main.npdm').writeAsBytesSync([1, 2, 3]);
-    File('${tmp.path}/served/Whole Game/info.txt').writeAsStringSync('# a game\ntitle_id=0100000000001000\ntitle=A Game: Whole\n');
+    File(
+      '${tmp.path}/served/Whole Game/info.txt',
+    ).writeAsStringSync('# a game\ntitle_id=0100000000001000\ntitle=A Game: Whole\n');
     Directory('${tmp.path}/served/shelf/Cut Game/romfs.bin').createSync(recursive: true);
     final cuts = [0, 1 << 20, 2 << 20, image.length];
     for (var k = 0; k < 3; k++) {
@@ -196,6 +198,24 @@ void main() {
   test('and found in an isolate of their own, as the window asks', () async {
     final found = await findServedGamesApart('${tmp.path}/served');
     expect(found.map((g) => g.title), ['A Game: Whole', 'Cut Game']);
+  });
+
+  test('games in files of their own are listed too, in parts or whole, and updates told apart', () {
+    final dir = Directory('${tmp.path}/files/sub')..createSync(recursive: true);
+    File('${tmp.path}/files/One [0100000000010000][v0].nsp').writeAsBytesSync([1, 2, 3]);
+    File('${tmp.path}/files/One [0100000000010800][v65536].NSP').writeAsBytesSync([1, 2]);
+    File('${dir.path}/Two.xci').writeAsBytesSync([1]);
+    File('${dir.path}/notes.txt').writeAsBytesSync([1]);
+    final cut = Directory('${dir.path}/Three.nup')..createSync();
+    File('${cut.path}/00').writeAsBytesSync([1, 2, 3, 4]);
+    File('${cut.path}/01').writeAsBytesSync([5]);
+    final found = findServedGames('${tmp.path}/files');
+    expect(found.map((g) => '${g.path} ${g.file} ${g.imageSize} ${g.parts} ${g.addOn}'), [
+      '/One [0100000000010000][v0].nsp NSP 3 1 false',
+      '/One [0100000000010800][v65536].NSP NSP 2 1 true',
+      '/sub/Three.nup NUP 5 2 false',
+      '/sub/Two.xci XCI 1 1 false',
+    ]);
   });
 
   test('only addresses of a local network', () {
