@@ -34,8 +34,9 @@ void main() {
       state = AppState(Prefs()..v = {}, TransferQueue(Directory('${tmp.path}/out')))..builtins = await loadBuiltins();
     });
     final waves = docOfBuiltin(state.builtins.firstWhere((b) => b.id == 'waves'));
-    waves.list(['panels']).add({'type': 'box', 'x': 40, 'y': 590, 'w': 300, 'h': 96, 'radius': 18, 'color': '#00000080'});
+    waves.list(['panels']).add({'type': 'box', 'x': 40, 'y': 590, 'w': 300, 'h': 96, 'radius': 18, 'color': r'$panel/90', 'glass': true});
     waves.list(['text', 'texts']).add({'text': '{time}', 'x': 190, 'y': 640, 'size': 36, 'align': 'center', 'color': '#FFFFFF'});
+    final mine = 'Text ${(waves.get(['text', 'texts']) as List).length}';
     await tester.pumpWidget(AppScope(
       state: state,
       child: MaterialApp(
@@ -76,12 +77,18 @@ void main() {
     await tester.tapAt(both);
     await settle();
     expect(find.text('Panel 1'), findsOneWidget);
-    for (var i = 0; i < 8 && find.text('Text 1').evaluate().isEmpty; i++) {
+    for (var i = 0; i < 12 && find.text(mine).evaluate().isEmpty; i++) {
       await tester.tapAt(both);
       await settle();
     }
-    expect(find.text('Text 1'), findsOneWidget);
+    expect(find.text(mine), findsOneWidget);
 
+    // the palette: its six names and the style's own, each as "$name" anywhere
+    await tester.tap(find.text('Palette'));
+    await settle();
+    await expectLater(find.byType(LayoutEditorPage), matchesGoldenFile('shots/editor-palette.png'));
+
+    await tester.dragUntilVisible(find.text('Game\'s name'), find.byType(ListView).first, const Offset(0, -200));
     await tester.tap(find.text('Game\'s name'));
     await settle();
     await expectLater(find.byType(LayoutEditorPage), matchesGoldenFile('shots/editor-title.png'));

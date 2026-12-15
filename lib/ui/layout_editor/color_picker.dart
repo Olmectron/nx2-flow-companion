@@ -1,22 +1,35 @@
-// A colour picked as style.json keeps them: hue, saturation and value on a square, its opacity, its hex, and the colours the
-// style already uses one click away.
+// A colour picked as style.json keeps them: hue, saturation and value on a square, its opacity, its hex, the colours the
+// style already uses one click away, and its palette's names: "$name" (or "$name/AA" with an opacity of its own) follows
+// that colour wherever it changes, the user's too.
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../styles/style_doc.dart';
 
-Future<Color?> pickColor(BuildContext context, Color initial, {List<Color> swatches = const [], String title = 'Colour'}) =>
-    showDialog<Color>(
-      context: context,
-      builder: (_) => _ColorDialog(initial: initial, swatches: swatches, title: title),
-    );
+/// What was picked, as style.json writes it: "#RRGGBB(AA)", or "$name(/AA)" for a name of `palette` (its colours by
+/// name). `initial` is what the key holds now (a colour or a name), `shown` the colour it stands for.
+Future<String?> pickColor(
+  BuildContext context,
+  Color shown, {
+  Object? initial,
+  List<Color> swatches = const [],
+  Map<String, String> palette = const {},
+  String? self,
+  String title = 'Colour',
+}) => showDialog<String>(
+  context: context,
+  builder: (_) => _ColorDialog(initial: shown, ref: colorRef(initial)?.$1, swatches: swatches, palette: palette, self: self, title: title),
+);
 
 class _ColorDialog extends StatefulWidget {
-  const _ColorDialog({required this.initial, required this.swatches, required this.title});
+  const _ColorDialog({required this.initial, required this.swatches, required this.title, this.ref, this.palette = const {}, this.self});
   final Color initial;
   final List<Color> swatches;
   final String title;
+  final String? ref; // the palette's name it holds now
+  final Map<String, String> palette;
+  final String? self; // a palette entry's own name (it can't be itself)
   @override
   State<_ColorDialog> createState() => _ColorDialogState();
 }
@@ -24,17 +37,31 @@ class _ColorDialog extends StatefulWidget {
 class _ColorDialogState extends State<_ColorDialog> {
   late HSVColor hsv = HSVColor.fromColor(widget.initial);
   late final hex = TextEditingController(text: colorText(widget.initial));
+  late String? ref = widget.palette.containsKey(widget.ref) ? widget.ref : null;
 
   Color get color => hsv.toColor();
 
-  void _set(HSVColor v, {bool fromHex = false}) {
-    setState(() => hsv = v);
+  /// What it gives back: the palette's name (with an opacity when it isn't the name's own), else the colour.
+  String get result {
+    final r = ref;
+    if (r == null) return colorText(color);
+    final own = parseColor(widget.palette[r]) ?? const Color(0xFF000000);
+    final a = (hsv.alpha * 255).round(), ownA = (own.a * 255).round();
+    return a == ownA ? '\$$r' : '\$$r/${a.toRadixString(16).padLeft(2, '0').toUpperCase()}';
+  }
+
+  void _set(HSVColor v, {bool fromHex = false, bool keepRef = false}) {
+    setState(() {
+      hsv = v;
+      if (!keepRef) ref = null;
+    });
     if (!fromHex) hex.text = colorText(v.toColor());
   }
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
+    final names = [for (final n in widget.palette.keys) if (n != widget.self) n];
     return AlertDialog(
       title: Text(widget.title),
       content: SizedBox(
@@ -74,7 +101,7 @@ class _ColorDialogState extends State<_ColorDialog> {
               value: hsv.alpha,
               colors: [color.withValues(alpha: 0), color.withValues(alpha: 1)],
               checker: true,
-              onChanged: (v) => _set(hsv.withAlpha(v)),
+              onChanged: (v) => _set(hsv.withAlpha(v), keepRef: true),
             ),
             const SizedBox(height: 12),
             Row(
@@ -102,6 +129,36 @@ class _ColorDialogState extends State<_ColorDialog> {
                 ),
               ],
             ),
+            if (names.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text('The palette\'s (follows the colour wherever it changes)', style: t.textTheme.labelMedium),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final n in names)
+                    ChoiceChip(
+                      visualDensity: VisualDensity.compact,
+                      avatar: Container(
+                        width: 16,
+                        height: 16,
+                        decoration: BoxDecoration(
+                          color: parseColor(widget.palette[n]),
+                          borderRadius: BorderRadius.circular(3),
+                          border: Border.all(color: t.colorScheme.outline),
+                        ),
+                      ),
+                      label: Text('\$$n'),
+                      selected: ref == n,
+                      onSelected: (_) {
+                        _set(HSVColor.fromColor(parseColor(widget.palette[n]) ?? const Color(0xFF000000)));
+                        setState(() => ref = n);
+                      },
+                    ),
+                ],
+              ),
+            ],
             if (widget.swatches.isNotEmpty) ...[
               const SizedBox(height: 12),
               Text('In this style', style: t.textTheme.labelMedium),
@@ -134,7 +191,7 @@ class _ColorDialogState extends State<_ColorDialog> {
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(context, color), child: const Text('Use it')),
+        FilledButton(onPressed: () => Navigator.pop(context, result), child: Text(ref == null ? 'Use it' : 'Use $result')),
       ],
     );
   }

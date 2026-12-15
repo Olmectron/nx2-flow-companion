@@ -322,11 +322,7 @@ class _LayoutEditorPageState extends State<LayoutEditorPage> with SingleTickerPr
         userLight: userLight,
       );
       final out = script!.run(ctx, budgetMs: 40);
-      items = [
-        for (var k = 0; k < out.length && k < 400; k++)
-          // (its plates' "$name" colours, the style's palette's)
-          if (out[k] is Map<String, dynamic>) Item(withColorRefs(out[k], look.palette) as Map<String, dynamic>, k),
-      ];
+      items = Item.listOf(out, look.palette);
       _slow = 0;
       if (layoutError != null && layoutError!.startsWith('layout(ctx)')) layoutError = null;
     } on LayoutError catch (e) {
@@ -1030,7 +1026,9 @@ class _LayoutEditorPageState extends State<LayoutEditorPage> with SingleTickerPr
         item('style', 'Name, theme, endless', icon: Icons.badge_outlined),
         item('navigation', 'Navigation', icon: Icons.open_with),
         item('arrange', doc.json['arrange'] is Map ? 'Arranged pages' : 'Arranged pages (off)', icon: Icons.grid_on, dim: doc.json['arrange'] is! Map),
-        item('colors', 'Colours', icon: Icons.palette_outlined),
+        item('palette', doc.json['palette'] is Map ? 'Palette' : 'Palette (none yet)', icon: Icons.palette, dim: doc.json['palette'] is! Map),
+        item('colors', 'Colours of the menu', icon: Icons.palette_outlined),
+        item('glass', 'Glass', icon: Icons.blur_on, dim: doc.json['glass'] == null || doc.json['glass'] == false),
         head(
           'Background',
           add: addMenu([for (final type in kLayerTypes) (type, () => add(['background'], _newLayer(type), 'layer'))], tip: 'Add a layer'),
@@ -1295,6 +1293,7 @@ class _LayoutEditorPageState extends State<LayoutEditorPage> with SingleTickerPr
               onSet: setValue,
               swatches: swatches.toList(),
               addFile: addFile,
+              palette: look.palette,
             ),
             1 => _layoutTab(t),
             2 => _jsonTab(t),

@@ -118,10 +118,11 @@ const panelFields = [
   Field('file', K.file, 'Picture (image)'),
   Field('alpha', K.number, 'Picture opacity', def: 1, min: 0, max: 1),
   Field('shadow', K.flag, 'Shadow', def: false),
+  Field('glass', K.flag, 'Glass', def: false, help: 'A pane of glass: what is under it blurred, its colours the tint'),
 ];
 
 const textFields = [
-  Field('text', K.words, 'Words', def: '', help: '{time} {date} {weekday} {battery} {title} {publisher} {index} {count} {style}...'),
+  Field('text', K.words, 'Words', def: '', help: '{time} {date} {weekday} {battery} {title} {publisher} {index} {count} {style} {view} {folder} {path} {star}...'),
   Field('x', K.number, 'x', def: -1, help: '-1: the middle of the screen'),
   Field('y', K.number, 'Baseline', def: 40),
   Field('size', K.number, 'Size', def: 20, min: 8, max: 96),
@@ -146,6 +147,7 @@ const buttonFields = [
   Field('text', K.words, 'Words'),
   Field('textSize', K.number, 'Words size', def: 16, min: 8, max: 64),
   Field('shadow', K.flag, 'Shadow', def: true),
+  Field('glass', K.flag, 'Glass', def: false, help: 'Its fill a pane of glass, its colour the tint'),
   Field('hint', K.flag, 'Pad button badge', def: true),
   Field('activeBackground', K.color, 'Fill as a tab'),
   Field('activeColor', K.color, 'Colour as a tab'),
@@ -194,6 +196,7 @@ ElementDef? elementOf(String key, StyleDoc doc) {
         Field('x', K.number, 'x', def: -1, help: '-1: the middle'),
         Field('y', K.number, 'Baseline', def: 40),
         Field('size', K.number, 'Size', def: 20, min: 10, max: 96),
+        Field('color', K.color, 'Colour', help: 'Left out: the text colour'),
       ]);
     case 'battery':
       return ElementDef(key, 'Battery', ['text', 'battery'], const [
@@ -217,6 +220,7 @@ ElementDef? elementOf(String key, StyleDoc doc) {
         Field('counter', K.flag, '"4 of 12"', def: true),
         Field('host', K.flag, 'The console\'s warnings', def: true),
         Field('font', K.choice, 'Font of the shelf', def: '', choices: ['', 'pixel']),
+        Field('shadow', K.color, 'Text shadow', help: 'A soft shadow of this colour under the shelf\'s text. Left out: none'),
         Field('pixel', K.integer, 'Pixel font: pixels a dot', def: 3, min: 2, max: 8),
       ]);
     case 'pills':
@@ -264,7 +268,32 @@ ElementDef? elementOf(String key, StyleDoc doc) {
         Field('theme', K.choice, 'Theme', def: 'user', choices: ['user', 'dark', 'light']),
         Field('endless', K.flag, 'Endless shelf', help: 'Left out: on, but off in grids and arranged styles'),
         Field('folders', K.flag, 'Folders as items', def: false, help: 'Grid or arranged styles only'),
+        Field('only', K.choice, 'Made for one view only', def: '', choices: ['', 'homebrew'],
+            help: 'homebrew: the homebrew view\'s own; left out of L / R elsewhere'),
       ]);
+    case 'palette':
+      final pal = paletteOf(doc.json);
+      final own = doc.get(['palette']);
+      final names = [...kPaletteNames, if (own is Map) for (final k in own.keys) if (!kPaletteNames.contains('$k')) '$k'];
+      return ElementDef(key, 'Palette', ['palette'], [
+        for (final n in names) Field(n, K.color, n, def: pal[n], help: _paletteHelp[n]),
+      ], help: 'The style\'s colours by name, used anywhere as "\$name" (or "\$name/AA"). The user can change each of them '
+          'in Colours and fonts; the six first are in every style');
+    case 'glass':
+      return ElementDef(key, 'Glass', ['glass'], const [
+        Field('plates', K.flag, 'Plates behind the games', def: false),
+        Field('panels', K.flag, 'Every box panel', def: false),
+        Field('buttons', K.flag, 'Every placed button', def: false),
+        Field('blur', K.number, 'Blur', def: 18, min: 0, max: 64),
+        Field('tint', K.color, 'Tint', def: '#FFFFFF40', help: 'Or Top and Bottom. Its opacity: how much of it'),
+        Field('top', K.color, 'Tint, top'),
+        Field('bottom', K.color, 'Tint, bottom'),
+        Field('edge', K.color, 'Edge', def: '#FFFFFFA0'),
+        Field('edgeWidth', K.number, 'Edge width', def: 1.5, min: 0, max: 8),
+        Field('shine', K.number, 'Shine from the top', def: 0.35, min: 0, max: 1),
+        Field('saturation', K.number, 'Saturation', def: 1.25, min: 0, max: 3, help: '1: what is under it as it is'),
+      ], help: 'How the style\'s panes of glass look; a panel, a button or a plate (plate.glass) can be glass on its own. '
+          'A pane needs something to blur behind it');
     case 'navigation':
       return ElementDef(key, 'Navigation', ['navigation'], const [
         Field('type', K.choice, 'Moves', def: 'line', choices: ['line', 'grid', 'vertical']),
@@ -329,6 +358,20 @@ ElementDef? elementOf(String key, StyleDoc doc) {
   }
   return null;
 }
+
+/// The palette's names every style has: the user can change them in any style.
+const kPaletteNames = ['background', 'background2', 'accent', 'text', 'textDim', 'panel'];
+
+const _paletteHelp = {
+  'background': 'The top of the backdrop. Left out: the colors\' background, or the theme\'s',
+  'background2': 'Its lower part. Left out: the background, darker',
+  'accent': 'Left out: the colors\' accent',
+  'text': 'Left out: the colors\' text',
+  'textDim': 'Secondary text. Left out: the colors\' textDim',
+  'panel': 'Boxes, bars, plates. Left out: the colors\' surface',
+  'folder': 'The homebrew view\'s folder pictures',
+  'folderTile': 'The tile under a folder\'s picture',
+};
 
 const _roleHelp = {
   'background': 'Page background of screens and panels',

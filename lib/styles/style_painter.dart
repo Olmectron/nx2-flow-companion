@@ -120,6 +120,7 @@ class Item {
       plateRadius = pn('radius', 0);
       plateTop = parseColor(p['top'], const Color(0x60FFFFFF))!;
       plateBottom = p.containsKey('bottom') ? parseColor(p['bottom'], plateTop)! : plateTop;
+      plateGlass = p['glass'] == true;
     }
     final l = r['label'];
     if (l is Map) {
@@ -135,6 +136,9 @@ class Item {
       labelTitle = l['title'] is bool ? l['title'] as bool : true;
       lineSize = ln('lineSize', 15).clamp(8, 48).toDouble();
       labelWidth = ln('width', 560);
+      labelColor = parseColor(l['color']);
+      labelDim = parseColor(l['dimColor']);
+      labelGap = ln('gap', -1);
       if (l['fields'] is List) fields = [for (final f in (l['fields'] as List).take(12)) if (f is String) f];
     }
   }
@@ -144,12 +148,21 @@ class Item {
   late String model;
   double platePad = 0, platePadY = 0, plateRadius = 0;
   Color plateTop = const Color(0x00000000), plateBottom = const Color(0x00000000);
+  bool plateGlass = false;
+  Color? labelColor, labelDim;
+  double labelGap = -1;
   bool label = false, labelSub = false, labelAccent = false, labelTitle = true;
   double labelDx = 0, labelDy = 0, labelSize = 18, labelAlpha = 1, lineSize = 15, labelWidth = 560;
   String labelAlign = 'center';
   List<String> fields = const [];
 
   bool get valid => h > 0 && x.isFinite && y.isFinite;
+
+  /// What layout(ctx) returned (the menu reads 400 at most), its "$name" colours the style's palette's.
+  static List<Item> listOf(List<dynamic> out, Map<String, String> palette) => [
+    for (var k = 0; k < out.length && k < 400; k++)
+      if (out[k] is Map<String, dynamic>) Item(withColorRefs(out[k], palette) as Map<String, dynamic>, k),
+  ];
 }
 
 /// A style's box models (style.json "models": parts of boxes); OBJ files are not drawn here (their item stands as a case).
@@ -260,19 +273,108 @@ class StylePainter extends CustomPainter {
     canvas.save();
     canvas.scale(size.width / kScreenW, size.height / kScreenH);
     canvas.clipRect(const Rect.fromLTWH(0, 0, kScreenW, kScreenH));
-    _background(canvas);
-    _panelsAndTexts(canvas);
-    _topLine(canvas);
+    // (drawn in steps, each a picture over the ones before: a pane of glass blurs what the steps before it drew, as the
+    // menu's blurs the screen as drawn so far)
+    _phase(_background);
+    _shadow = look.textShadow;
+    _phase((c) {
+      _panelsAndTexts(c);
+      _topLine(c);
+    });
     if (s.count > 0) {
-      _games(canvas);
-      _titles(canvas);
-      _pills(canvas);
+      _phase(_games);
+      _phase((c) {
+        _titles(c);
+        _shadow = null; // (a button's words are on its own fill)
+        _pills(c);
+      });
     }
-    _row(canvas);
-    _buttons(canvas);
-    _corners(canvas);
-    _cursor(canvas);
+    _shadow = null;
+    _phase((c) {
+      _row(c);
+      _buttons(c);
+      _corners(c);
+      _cursor(c);
+    });
+    canvas.drawPicture(_under!);
+    for (final p in _pictures) {
+      p.dispose();
+    }
+    _pictures.clear();
+    _under = null;
     canvas.restore();
+  }
+
+  ui.Picture? _under;
+  final _pictures = <ui.Picture>[];
+  Color? _shadow;
+
+  void _phase(void Function(Canvas c) draw) {
+    final rec = ui.PictureRecorder();
+    final c = Canvas(rec, const Rect.fromLTWH(0, 0, kScreenW, kScreenH));
+    if (_under != null) c.drawPicture(_under!);
+    draw(c);
+    _under = rec.endRecording();
+    _pictures.add(_under!);
+  }
+
+  /// What a box that is glass without saying so is tinted with: an opaque colour of its own given the glass's alpha.
+  static Color glassTint(Color color, Color tint) => color.a >= 0xC0 / 255 ? color.withValues(alpha: tint.a) : color;
+
+  /// A pane of glass (ui_views.h FillGlass): what the steps before drew, blurred and saturated, seen through a tint from
+  /// `top` to `bottom`, a light from its top, its edge lit.
+  void glass(Canvas c, Rect r, double radius, Color top, Color bottom) {
+    if (r.width < 1 || r.height < 1) return;
+    final g = look.glass;
+    final rr = RRect.fromRectAndRadius(r, Radius.circular(radius.clamp(0, math.min(r.width, r.height) / 2).toDouble()));
+    c.save();
+    c.clipRRect(rr);
+    if (_under != null) {
+      final sat = g.saturation, l = (1 - sat);
+      final paint = Paint()
+        ..imageFilter = g.blur > 0.5 ? ui.ImageFilter.blur(sigmaX: g.blur / 2, sigmaY: g.blur / 2, tileMode: TileMode.clamp) : null
+        ..colorFilter = sat == 1
+            ? null
+            : ColorFilter.matrix([
+                0.299 * l + sat, 0.587 * l, 0.114 * l, 0, 0, //
+                0.299 * l, 0.587 * l + sat, 0.114 * l, 0, 0,
+                0.299 * l, 0.587 * l, 0.114 * l + sat, 0, 0,
+                0, 0, 0, 1, 0,
+              ]);
+      c.saveLayer(r.inflate(g.blur * 1.5), paint);
+      c.drawPicture(_under!);
+      c.restore();
+    }
+    shadedRect(c, r, radius, top, bottom);
+    if (g.shine > 0) {
+      final v = (g.shine * 46).clamp(0, 255).round();
+      c.drawRect(
+        r,
+        Paint()
+          ..blendMode = BlendMode.plus
+          ..shader = LinearGradient(
+            colors: [Color.fromARGB(255, v, v, v), const Color(0xFF000000)],
+            stops: const [0, 1 / 2.2],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          ).createShader(r),
+      );
+    }
+    c.restore();
+    if (g.edgeWidth > 0 && g.edge.a > 0) {
+      final ew = g.edgeWidth;
+      c.drawRRect(
+        rr.deflate(ew / 2),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = ew
+          ..shader = LinearGradient(
+            colors: [g.edge, g.edge.withValues(alpha: g.edge.a * 0.45)],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          ).createShader(r),
+      );
+    }
   }
 
   @override
@@ -314,6 +416,11 @@ class StylePainter extends CustomPainter {
     if (t.isEmpty) return Rect.fromLTWH(x, baseline - size * 0.8, 0, size);
     final tp = _tp(t, size, color);
     final base = tp.computeDistanceToActualBaseline(TextBaseline.alphabetic);
+    // (the style's text.shadow under the shelf's text: a copy, a pixel or two down and right, as Font::Draw)
+    if (_shadow case final sh? when sh.a > 0 && color.a > 0) {
+      final d = size >= 22 ? 2.0 : 1.0;
+      _tp(t, size, sh.withValues(alpha: sh.a * color.a)).paint(c, Offset(x + d, baseline - base + d));
+    }
     tp.paint(c, Offset(x, baseline - base));
     return Rect.fromLTWH(x, baseline - base, tp.width, tp.height);
   }
@@ -369,6 +476,10 @@ class StylePainter extends CustomPainter {
       'line': '${g.publisher}   v${g.version}   ${g.size}',
       'note': '',
       'error': '',
+      'view': 'All games',
+      'folder': s.folderOpen ? 'Favourites' : '',
+      'path': fact(g, 'path'),
+      'star': fact(g, 'star'),
     };
     return t.replaceAllMapped(RegExp(r'\{([a-z0-9]+)\}'), (m) => fill[m[1]] ?? '');
   }
@@ -383,6 +494,8 @@ class StylePainter extends CustomPainter {
     'slot' => 'Saved data: default',
     'start' => g.kind == 'Homebrew' ? '' : 'Starts through LayeredFS',
     'line' => '${g.publisher}   v${g.version}   ${g.size}',
+    'path' => 'sdmc:/nx2-flow/games/${g.title}',
+    'star' => g.id.hashCode % 3 == 0 ? 'Starred' : '',
     _ => '',
   };
 
@@ -642,7 +755,11 @@ class StylePainter extends CustomPainter {
             ..style = PaintingStyle.stroke);
         }
       } else {
-        shadedRect(c, r, p.radius, p.top, p.bottom);
+        if ((p.glass || (look.glassPanels && p.kind == 'box'))) {
+          glass(c, r, p.radius, p.glass ? p.top : glassTint(p.top, look.glass.top), p.glass ? p.bottom : glassTint(p.bottom, look.glass.bottom));
+        } else {
+          shadedRect(c, r, p.radius, p.top, p.bottom);
+        }
         if (p.kind == 'battery') {
           final bw = p.w * 0.36, bh = p.h * 0.30, bx = p.x + (p.w - bw) / 2, by = p.y + p.h * 0.16;
           shadedRect(c, Rect.fromLTWH(bx, by, bw, bh), 3, col('textDim'), col('textDim'));
@@ -694,7 +811,7 @@ class StylePainter extends CustomPainter {
       final now = DateTime.now();
       final t = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
       final cw = measure(t, look.clock.size);
-      hit('clock', text(c, t, look.clock.x < 0 ? (kScreenW - cw) / 2 : look.clock.x, look.clock.y, look.clock.size, col('text')).inflate(3));
+      hit('clock', text(c, t, look.clock.x < 0 ? (kScreenW - cw) / 2 : look.clock.x, look.clock.y, look.clock.size, look.clock.color ?? col('text')).inflate(3));
     }
     if (folderShown) {
       final f = look.folder;
@@ -744,7 +861,13 @@ class StylePainter extends CustomPainter {
       }
       if (it.platePad > 0 || it.platePadY > 0) {
         final pr = Rect.fromLTRB(r.left - it.platePad, r.top - it.platePadY, r.right + it.platePad, r.bottom + it.platePadY);
-        shadedRect(c, pr, it.plateRadius > 0 ? it.plateRadius : h * it.radius + math.min(it.platePad, it.platePadY), it.plateTop, it.plateBottom);
+        final prr = it.plateRadius > 0 ? it.plateRadius : h * it.radius + math.min(it.platePad, it.platePadY);
+        if ((it.plateGlass || (look.glassPlates && it.h >= 30))) {
+          final own = it.plateGlass;
+          glass(c, pr, prr, own ? it.plateTop : glassTint(it.plateTop, look.glass.top), own ? it.plateBottom : glassTint(it.plateBottom, look.glass.bottom));
+        } else {
+          shadedRect(c, pr, prr, it.plateTop, it.plateBottom);
+        }
       }
       shelf = shelf.isEmpty ? r : shelf.expandToInclude(r);
       if (it.empty) continue;
@@ -761,7 +884,13 @@ class StylePainter extends CustomPainter {
       final g = s.game(it.place);
       final a = it.labelAlpha.clamp(0, 1).toDouble();
       void put(String t, double size, Color color0, double dy) {
-        final color = it.labelAccent && color0 == col('text') ? col('accent') : color0;
+        final color = it.labelAccent && color0 == col('text')
+            ? col('accent')
+            : it.labelColor != null && color0 == col('text')
+                ? it.labelColor!
+                : it.labelDim != null && color0 == col('textDim')
+                    ? it.labelDim!
+                    : color0;
         final shown = truncate(t, size, it.labelWidth);
         final tw = measure(shown, size);
         final x = it.x + it.labelDx - (it.labelAlign == 'center' ? tw / 2 : it.labelAlign == 'right' ? tw : 0);
@@ -771,7 +900,7 @@ class StylePainter extends CustomPainter {
       var dy = 0.0;
       if (it.labelTitle) {
         put(g.title, it.labelSize, col('text'), 0);
-        dy = it.labelSize * 1.25;
+        dy = it.labelGap >= 0 ? it.labelSize + it.labelGap : it.labelSize * 1.25;
       }
       if (it.labelSub) {
         put('${g.publisher}   v${g.version}', math.max(10, it.labelSize * 3 / 4).floorToDouble(), col('textDim'), dy);
@@ -780,7 +909,7 @@ class StylePainter extends CustomPainter {
       for (final f in it.fields) {
         final v = fact(g, f);
         if (v.isEmpty) continue;
-        put(v, it.lineSize, col('textDim'), dy + (dy > 0 ? 4 : 0));
+        put(v, it.lineSize, col('textDim'), dy + (dy > 0 && it.labelGap < 0 ? 4 : 0));
         dy += it.lineSize * 1.45;
       }
     }
@@ -1150,7 +1279,11 @@ class StylePainter extends CustomPainter {
       final tabOn = b.action == 'games';
       final back = tabOn && b.activeBackground != null ? b.activeBackground! : b.background;
       final color = tabOn && b.activeColor != null ? b.activeColor! : b.color;
-      shadedRect(c, rect, r, back, back);
+      if (b.glass || look.glassButtons) {
+        glass(c, rect, r, b.glass ? back : glassTint(back, look.glass.top), b.glass ? back : glassTint(back, look.glass.bottom));
+      } else {
+        shadedRect(c, rect, r, back, back);
+      }
       final img = b.file.isEmpty ? null : s.pictures[b.file];
       if (img != null) {
         final inset = b.size * 0.14;

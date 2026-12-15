@@ -38,7 +38,7 @@ void main() {
       const count = 12;
       final raw = s.run(previewCtx(doc, count: count, position: 0, selected: 0, time: 1.0));
       s.dispose();
-      final items = [for (var k = 0; k < raw.length; k++) if (raw[k] is Map<String, dynamic>) Item(raw[k] as Map<String, dynamic>, k)];
+      final items = Item.listOf(raw, look.palette);
       final models = <String, BoxModel>{
         if (doc.json['models'] is Map)
           for (final e in (doc.json['models'] as Map).entries) if (e.value is Map) e.key.toString(): BoxModel(e.value as Map),

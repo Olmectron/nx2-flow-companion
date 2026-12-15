@@ -41,55 +41,90 @@ Color? parseColor(Object? v, [Color? fallback]) {
 
 String _hex2(int v) => v.toRadixString(16).padLeft(2, '0').toUpperCase();
 
-/// The roles of "colors" a palette name falls back on when the palette hasn't got it (style.cpp, ResolveRef).
-const _kRefRoles = {'panel': 'surface'};
-
-/// A style's colours by name as the menu reads "$name": its "palette" (references in it followed), then its "colors"
-/// roles. Values are "#RRGGBB" or "#RRGGBBAA".
-Map<String, String> paletteOf(Map<String, dynamic> j) {
-  final palette = j['palette'], colors = j['colors'];
-  String? look(String name, int depth) {
-    if (depth > 4) return null;
-    Object? v = palette is Map ? palette[name] : null;
-    v ??= colors is Map ? colors[_kRefRoles[name] ?? name] : null;
-    if (v is! String) return null;
-    if (v.startsWith('#')) return v;
-    return v.startsWith(r'$') ? _refText(v, (n) => look(n, depth + 1)) : null;
-  }
-
-  final out = <String, String>{};
-  if (palette is Map) {
-    for (final k in palette.keys) {
-      if (look('$k', 0) case final c?) out['$k'] = c;
-    }
-  }
-  for (final k in ['background', 'background2', 'accent', 'text', 'textDim', 'panel']) {
-    if (!out.containsKey(k)) {
-      if (look(k, 0) case final c?) out[k] = c;
-    }
-  }
-  return out;
+/// "$name" or "$name/AA": the name and the alpha (null: the colour's own). Null when it isn't one.
+(String, int?)? colorRef(Object? v) {
+  if (v is! String || v.length < 2 || !v.startsWith(r'$')) return null;
+  final slash = v.indexOf('/');
+  if (slash < 0) return (v.substring(1), null);
+  final a = int.tryParse(v.substring(slash + 1), radix: 16);
+  return (v.substring(1, slash), a == null || a > 0xFF ? null : a);
 }
 
-/// "$name" or "$name/AA" (the same colour with that alpha) as "#RRGGBB(AA)", or null when the name is none of them.
-String? _refText(String ref, String? Function(String name) find) {
-  final slash = ref.indexOf('/');
-  final name = ref.substring(1, slash < 0 ? ref.length : slash);
-  final c = find(name);
-  if (c == null) return null;
-  if (slash < 0) return c;
-  final a = ref.substring(slash + 1);
-  if (a.length != 2 || int.tryParse(a, radix: 16) == null) return c;
-  final rgb = parseColor(c, const Color(0xFF000000))!;
-  return '#${_hex2((rgb.r * 255).round())}${_hex2((rgb.g * 255).round())}${_hex2((rgb.b * 255).round())}${a.toUpperCase()}';
+Color _withAlpha(Color c, int? a) => a == null ? c : c.withAlpha(a);
+
+/// The menu's MixColor (ui_views.h): every channel, alpha too, from a to b.
+Color mixColor(Color a, Color b, double t) => Color.lerp(a, b, t.clamp(0.0, 1.0))!;
+
+/// The menu's Luma (style.cpp): relative luminance, 0..1.
+double luma(Color c) {
+  double lin(double x) => x <= 0.04045 ? x / 12.92 : math.pow((x + 0.055) / 1.055, 2.4).toDouble();
+  return 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b);
 }
+
+/// A style's colours by name, as the menu reads "$name" (style.cpp ParseStyle): the names of its "palette" in their order
+/// (a "$other" there follows the ones before it, then all of them twice more once the rest is known); the six standard
+/// names it hasn't got from its "colors" roles, else the theme's (panel: "surface"; background2: background darkened).
+/// A "$name" anywhere else is looked up in this palette only. Values are "#RRGGBB" or "#RRGGBBAA".
+Map<String, String> paletteOf(Map<String, dynamic> j, {bool userLight = false}) {
+  const black = Color(0xFF000000);
+  final out = <String, Color>{};
+  Color read(Object? v) {
+    if (colorRef(v) case (final name, final a)) {
+      final c = out[name];
+      return c == null ? black : _withAlpha(c, a);
+    }
+    return parseColor(v, black)!;
+  }
+
+  final refs = <(String, String, int?)>[];
+  final pal = j['palette'];
+  if (pal is Map) {
+    for (final e in pal.entries.take(48)) {
+      final name = '${e.key}';
+      out[name] = read(e.value);
+      if (colorRef(e.value) case (final other, final a)) refs.add((name, other, a));
+    }
+  }
+  final theme = _str(j, 'theme', 'user');
+  final base = themeColors(theme == 'dark' ? false : theme == 'light' ? true : userLight);
+  final cs = j['colors'];
+  Color role(String r) => cs is Map && cs.containsKey(r) ? read(cs[r]) : base[r]!;
+  out.putIfAbsent('background', () => role('background'));
+  out.putIfAbsent('background2', () => mixColor(out['background']!, black, luma(out['background']!) > 0.4 ? 0.10 : 0.35));
+  out.putIfAbsent('accent', () => role('accent'));
+  out.putIfAbsent('text', () => role('text'));
+  out.putIfAbsent('textDim', () => role('textDim'));
+  out.putIfAbsent('panel', () => role('surface'));
+  for (var pass = 0; pass < 2; pass++) {
+    for (final (name, other, a) in refs) {
+      final c = out[other];
+      if (c != null && other != name) out[name] = _withAlpha(c, a);
+    }
+  }
+  return {for (final e in out.entries) e.key: colorText(e.value)};
+}
+
+/// Keys whose words are never colours, whatever they start with.
+const _kNotColors = {'text', 'label', 'name', 'description', 'author', 'file', 'image', 'images', 'sound', 'layout', 'playerText', 'startLabel', 'backLabel', 'action', 'icon', 'type', 'model', 'fields', 'fallback', 'only'};
 
 /// A copy of style.json (or of what layout.js returned) with every "$name" colour put as the menu reads it, for the
-/// preview to draw: the document itself keeps its references.
-Object? withColorRefs(Object? v, Map<String, String> palette) {
-  if (v is String && v.startsWith(r'$') && v.length > 1) return _refText(v, (n) => palette[n]) ?? v;
-  if (v is Map) return <String, dynamic>{for (final e in v.entries) '${e.key}': withColorRefs(e.value, palette)};
-  if (v is List) return [for (final e in v) withColorRefs(e, palette)];
+/// preview to draw: the document itself keeps its references. A name the palette hasn't got becomes null (the menu: the
+/// field's own fallback).
+Object? withColorRefs(Object? v, Map<String, String> palette, {bool allColors = false}) {
+  if (colorRef(v) case (final name, final a)) {
+    final c = palette[name];
+    return c == null ? null : (a == null ? c : colorText(_withAlpha(parseColor(c)!, a)));
+  }
+  if (v is Map) {
+    return <String, dynamic>{
+      for (final e in v.entries)
+        '${e.key}': !allColors && _kNotColors.contains(e.key) && e.value is String
+            ? e.value
+            // ("colors" and "palette" hold nothing but colours: their "text" is one)
+            : withColorRefs(e.value, palette, allColors: allColors || e.key == 'colors' || e.key == 'palette'),
+    };
+  }
+  if (v is List) return [for (final e in v) withColorRefs(e, palette, allColors: allColors)];
   return v;
 }
 
@@ -259,12 +294,13 @@ class Panel {
     file = _str(p, 'file', '');
     alpha = _num(p, 'alpha', 1);
     shadow = _bool(p, 'shadow', false);
+    glass = _bool(p, 'glass', false);
   }
   final Map<String, dynamic> json;
   late String kind, file;
   late double x, y, w, h, radius, alpha;
   late Color top, bottom;
-  late bool shadow;
+  late bool shadow, glass;
 }
 
 class StyleText {
@@ -306,13 +342,14 @@ class StyleButton {
     shadow = _bool(b, 'shadow', true);
     activeBackground = _color(b, 'activeBackground');
     activeColor = _color(b, 'activeColor');
+    glass = _bool(b, 'glass', false);
   }
   final Map<String, dynamic> json;
   late String action, shape, icon, file, text;
   late double x, y, size, w, h, ringWidth, textSize;
   late Color background, color;
   Color? ring, activeBackground, activeColor;
-  late bool hint, shadow;
+  late bool hint, shadow, glass;
   double get bw => w > 0 ? w : size;
   double get bh => h > 0 ? h : size;
 }
@@ -332,7 +369,7 @@ class MenuLine {
 class Look {
   Look(Map<String, dynamic> raw, {required bool userLight}) {
     // (its "$name" colours as the menu reads them; ctx.colors in layout.js)
-    palette = paletteOf(raw);
+    palette = paletteOf(raw, userLight: userLight);
     final j = withColorRefs(raw, palette) as Map<String, dynamic>;
     name = _str(j, 'name', '');
     theme = _str(j, 'theme', 'user');
@@ -388,8 +425,10 @@ class Look {
         ..show = _bool(clockV, 'show', true)
         ..x = _num(clockV, 'x', -1)
         ..y = _num(clockV, 'y', 40)
-        ..size = _num(clockV, 'size', 20).clamp(10, 96).toDouble();
+        ..size = _num(clockV, 'size', 20).clamp(10, 96).toDouble()
+        ..color = _color(clockV, 'color');
     }
+    textShadow = _color(t, 'shadow');
     final bat = t is Map ? t['battery'] : null;
     battery = MenuLine(show: false, x: 1180, y: 40, size: 18);
     if (bat is bool) battery.show = bat;
@@ -462,6 +501,21 @@ class Look {
     cursorPlayer = _bool(c, 'player', false);
     cursorPlayerText = _str(c, 'playerText', 'P1');
     cursorPlayerColor = _color(c, 'playerColor', const Color(0xFF00B0E0))!;
+    // (glass: true, its plates; or how it looks and what is glass)
+    final gl = j['glass'];
+    if (gl is bool) glassPlates = gl;
+    if (gl is Map) {
+      glass.blur = _num(gl, 'blur', glass.blur).clamp(0, 64).toDouble();
+      glass.top = _color(gl, 'top', _color(gl, 'tint', glass.top))!;
+      glass.bottom = _color(gl, 'bottom', gl.containsKey('tint') || gl.containsKey('top') ? mixColor(glass.top, glass.top.withAlpha(0), 0.4) : glass.bottom)!;
+      glass.edge = _color(gl, 'edge', glass.edge)!;
+      glass.edgeWidth = _num(gl, 'edgeWidth', glass.edgeWidth).clamp(0, 8).toDouble();
+      glass.shine = _num(gl, 'shine', glass.shine).clamp(0, 1).toDouble();
+      glass.saturation = _num(gl, 'saturation', glass.saturation).clamp(0, 3).toDouble();
+      glassPlates = _bool(gl, 'plates', false);
+      glassPanels = _bool(gl, 'panels', false);
+      glassButtons = _bool(gl, 'buttons', false);
+    }
   }
 
   static MenuLine _line(Object? t, String key, MenuLine l, double lo, double hi, {required bool sub}) {
@@ -509,8 +563,17 @@ class Look {
   late double cursorSize;
   late bool cursorPlayer;
   late Color cursorPlayerColor;
+  Color? textShadow;
+  final glass = GlassLook();
+  bool glassPlates = false, glassPanels = false, glassButtons = false;
 
   Color col(String role) => colors[role]!;
+}
+
+/// How a style's panes of glass look (ui_views.h GlassLook).
+class GlassLook {
+  double blur = 18, edgeWidth = 1.5, shine = 0.35, saturation = 1.25;
+  Color top = const Color(0x40FFFFFF), bottom = const Color(0x24FFFFFF), edge = const Color(0xA0FFFFFF);
 }
 
 /// A style's files: style.json (as JSON), its layout's source, and the rest of its folder.
@@ -568,14 +631,14 @@ class StyleDoc {
   }
 
   /// Sets it, making the objects on the way (an object key that holds `true`/`false`, as "title": false does, becomes
-  /// an object with "show" set to it). A null value removes the key.
+  /// an object with "show" set to it; "glass": true, one with "plates"). A null value removes the key.
   void set(List<Object> path, Object? value) {
     Object at = json;
     for (var i = 0; i < path.length - 1; i++) {
       final k = path[i];
       if (at is Map) {
         var next = at[k];
-        if (next is bool && path[i + 1] is String) next = {'show': next};
+        if (next is bool && path[i + 1] is String) next = {(k == 'glass' && i == 0 ? 'plates' : 'show'): next};
         if (next is! Map && next is! List) next = path[i + 1] is int ? <dynamic>[] : <String, dynamic>{};
         at[k] = next;
         at = next as Object;

@@ -17,11 +17,13 @@ class PropertyPanel extends StatelessWidget {
     required this.onSet,
     required this.swatches,
     required this.addFile,
+    this.palette = const {},
   });
   final ElementDef def;
   final StyleDoc doc;
   final SetValue onSet;
   final List<Color> swatches;
+  final Map<String, String> palette; // the style's colours by name, as the menu reads "$name"
   final Future<String?> Function(String kind) addFile; // a file of the computer put in the style; its path in it
 
   @override
@@ -42,10 +44,67 @@ class PropertyPanel extends StatelessWidget {
             onSet: onSet,
             swatches: swatches,
             addFile: addFile,
+            palette: palette,
           ),
+        if (def.key == 'palette') _NewName(taken: palette.keys.toSet(), onAdd: (n) => onSet(['palette', n], palette['accent'] ?? '#FFFFFF')),
       ],
     );
   }
+}
+
+/// A name of the style's own for its palette: typed, then added with the accent's colour.
+class _NewName extends StatefulWidget {
+  const _NewName({required this.taken, required this.onAdd});
+  final Set<String> taken;
+  final ValueChanged<String> onAdd;
+  @override
+  State<_NewName> createState() => _NewNameState();
+}
+
+class _NewNameState extends State<_NewName> {
+  final c = TextEditingController();
+
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  String get name => c.text.trim();
+  bool get ok => name.isNotEmpty && !widget.taken.contains(name);
+
+  void add() {
+    if (!ok) return;
+    widget.onAdd(name);
+    c.clear();
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: Row(
+      children: [
+        Expanded(
+          child: TextField(
+            controller: c,
+            decoration: const InputDecoration(
+              isDense: true,
+              labelText: 'A colour of its own: its name',
+              hintText: 'tile, bar, glow…',
+              border: OutlineInputBorder(),
+              contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+            ),
+            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9_]'))],
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => add(),
+          ),
+        ),
+        const SizedBox(width: 8),
+        FilledButton.tonal(onPressed: ok ? add : null, child: const Text('Add')),
+      ],
+    ),
+  );
 }
 
 class _Row extends StatelessWidget {
@@ -57,20 +116,22 @@ class _Row extends StatelessWidget {
     required this.onSet,
     required this.swatches,
     required this.addFile,
+    this.palette = const {},
   });
   final Field field;
   final List<Object> path;
   final StyleDoc doc;
   final SetValue onSet;
   final List<Color> swatches;
+  final Map<String, String> palette;
   final Future<String?> Function(String kind) addFile;
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     var raw = doc.get(path);
-    // (`"title": false` says what `"title": {"show": false}` does)
-    if (raw == null && path.length > 1 && path.last == 'show') {
+    // (`"title": false` says what `"title": {"show": false}` does, and `"glass": true` what `{"plates": true}` does)
+    if (raw == null && path.length > 1 && (path.last == 'show' || (path.last == 'plates' && path[path.length - 2] == 'glass'))) {
       final parent = doc.get(path.sublist(0, path.length - 1));
       if (parent is bool) raw = parent;
     }
@@ -86,13 +147,25 @@ class _Row extends StatelessWidget {
           onChanged: (v) => onSet(path, v == null ? null : _clamp(f, v), typing: true),
         );
       case K.color:
-        final c = parseColor(raw) ?? parseColor(f.def);
+        // (a "$name" of the palette shown as its name, in its colour)
+        Color? read(Object? v) => colorRef(v) != null ? parseColor(withColorRefs(v, palette)) : parseColor(v);
+        final c = read(raw) ?? read(f.def);
+        final inPalette = path.length == 2 && path.first == 'palette';
         editor = _ColorBox(
-          color: set ? parseColor(raw) : null,
+          color: set ? read(raw) : null,
           shown: c,
+          words: colorRef(raw) != null ? raw as String : null,
           onPick: () async {
-            final got = await pickColor(context, c ?? const Color(0xFFFFFFFF), swatches: swatches, title: f.label);
-            if (got != null) onSet(path, colorText(got));
+            final got = await pickColor(
+              context,
+              c ?? const Color(0xFFFFFFFF),
+              initial: raw,
+              swatches: swatches,
+              palette: palette,
+              self: inPalette ? '${path.last}' : null,
+              title: f.label,
+            );
+            if (got != null) onSet(path, got);
           },
         );
       case K.flag:
@@ -374,8 +447,9 @@ class _TextBoxState extends State<_TextBox> {
 }
 
 class _ColorBox extends StatelessWidget {
-  const _ColorBox({required this.color, required this.shown, required this.onPick});
+  const _ColorBox({required this.color, required this.shown, required this.onPick, this.words});
   final Color? color, shown;
+  final String? words; // a palette's "$name", shown as it is written
   final VoidCallback onPick;
 
   @override
@@ -404,9 +478,13 @@ class _ColorBox extends StatelessWidget {
             // (greyed: the menu's own, not set in style.json)
             Expanded(
               child: Tooltip(
-                message: color != null ? 'Set in style.json' : 'Not set: the menu\'s own',
+                message: words != null
+                    ? '${colorText(color ?? const Color(0xFF000000))}: the palette\'s'
+                    : color != null
+                        ? 'Set in style.json'
+                        : 'Not set: the menu\'s own',
                 child: Text(
-                  color != null ? colorText(color!) : (shown != null ? colorText(shown!) : 'none'),
+                  words ?? (color != null ? colorText(color!) : (shown != null ? colorText(shown!) : 'none')),
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontFamily: 'Consolas', fontFamilyFallback: const ['Menlo', 'DejaVu Sans Mono', 'Liberation Mono', 'monospace'], fontSize: 13, color: color != null ? null : t.colorScheme.outline),
                 ),

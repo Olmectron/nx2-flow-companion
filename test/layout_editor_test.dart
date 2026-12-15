@@ -9,6 +9,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nx2_flow_companion/model/styles.dart';
+import 'package:nx2_flow_companion/styles/layout_js.dart';
 import 'package:nx2_flow_companion/styles/style_doc.dart';
 import 'package:nx2_flow_companion/styles/style_painter.dart';
 import 'package:nx2_flow_companion/ui/layout_editor/open_save.dart';
@@ -65,7 +66,53 @@ function layout(ctx) {
 ''';
     own.files['wall.png'] = await _picture();
     own.list(['background']).add({'type': 'image', 'file': 'wall.png', 'fit': 'cover'});
-    return [waves, blank, own];
+
+    // a palette of its own used as "$name" everywhere, glass, the text's shadow, the clock's colour, labels' colours
+    final looks = blankDoc(builtins)..id = 'ed-glass';
+    looks.json['name'] = 'Editor glass';
+    looks.json.remove('layout');
+    looks.json['theme'] = 'dark';
+    looks.json['palette'] = {
+      'background': '#1A1F3A', 'background2': '#0B0E1C', 'accent': '#FFB454', 'text': '#F4F6FB', 'textDim': '#A9B0C6', //
+      'panel': '#2A3156', 'glow': r'$accent', 'bar': r'$panel/B0',
+    };
+    looks.json['colors'] = {
+      'background': r'$background', 'accent': r'$accent', 'text': r'$text', 'textDim': r'$textDim', 'surface': r'$panel', //
+      'wall': r'$background', 'horizon': r'$background2',
+    };
+    looks.list(['background'])
+      ..add({'type': 'gradient', 'top': r'$background', 'bottom': r'$background2'})
+      ..add({'type': 'glow', 'color': r'$glow', 'x': 0.3, 'y': 0.45, 'radius': 460, 'alpha': 0.45})
+      ..add({'type': 'bubbles', 'color': r'$accent/C0', 'count': 10, 'size': [40, 120], 'speed': 10, 'alpha': 0.5});
+    looks.json['glass'] = {'blur': 22, 'tint': '#FFFFFF30', 'panels': true};
+    looks.list(['panels'])
+      ..add({'type': 'box', 'x': 0, 'y': 0, 'w': 1280, 'h': 80, 'radius': 0, 'color': r'$bar'})
+      ..add({'type': 'box', 'x': 860, 'y': 520, 'w': 360, 'h': 120, 'radius': 24, 'color': r'$panel/60', 'glass': true});
+    looks.set(['text', 'shadow'], '#00000090');
+    looks.set(['text', 'clock'], {'show': true, 'x': 1150, 'y': 52, 'size': 28, 'color': r'$accent'});
+    looks.set(['text', 'title'], false);
+    looks.set(['text', 'subtitle'], false);
+    looks.list(['text', 'texts']).add({'text': '{view}', 'x': 1040, 'y': 595, 'size': 30, 'align': 'center', 'color': r'$text'});
+    looks.list(['buttons', 'items']).add({'action': 'settings', 'x': 60, 'y': 660, 'size': 64, 'icon': 'gear', 'background': r'$panel/80', 'color': r'$text', 'glass': true});
+    looks.layoutSource = '''
+function layout(ctx) {
+  var out = [], H = 200, gap = 236;
+  for (var k = -2; k <= 2; k++) {
+    var place = Math.round(ctx.position) + k;
+    if (place < 0 || place >= ctx.count) continue;
+    var d = place - ctx.position, sel = place === ctx.selected;
+    out.push({ place: place, x: ctx.centerX + d * gap, y: 300, h: H, aspect: 1, depth: 0, plain: true, art: 'icon', reflect: false,
+               outline: sel, z: sel ? 10 : -Math.abs(d),
+               plate: { pad: 16, radius: 30, top: sel ? ctx.colors.accent + '50' : '\$panel/90', bottom: '\$panel/40', glass: true } });
+  }
+  if (ctx.selected >= 0) {
+    out.push({ empty: true, place: ctx.selected, x: 80, y: 540, h: 1, aspect: 1, z: 20,
+               label: { align: 'left', size: 34, gap: 8, color: '\$accent', dimColor: '\$textDim', fields: ['line', 'path'], lineSize: 18, width: 700 } });
+  }
+  return out;
+}
+''';
+    return [waves, blank, own, looks];
   }
 
   test('a style saved by the editor reads back the same', () async {
@@ -101,6 +148,18 @@ function layout(ctx) {
       final look = doc.look(userLight: false);
       final scene = PreviewScene(look: look, items: const [], art: null, pictures: const {}, models: const {}, time: 0, count: 12, selected: 0);
       await saveToFolder(packageOf(doc, preview: await renderPng(scene, width: 640)), at);
+      // (and the editor's picture of it, with its games, beside the card: to set against the menu's)
+      if (layoutEngineProblem == null) {
+        final script = LayoutScript.load(doc.layoutSource, name: '${doc.id}/layout.js');
+        final raw = script.run(previewCtx(doc, count: 12, position: 0, selected: 0, time: 1.0));
+        script.dispose();
+        final art = await PreviewArt.make();
+        final full = PreviewScene(
+          look: look, items: Item.listOf(raw, look.palette), art: art, pictures: const {},
+          models: const {}, time: 1.0, count: 12, selected: 0,
+        );
+        File('$card/editor-${doc.id}.png').writeAsBytesSync(await renderPng(full, width: 1280));
+      }
     }
   }, skip: card == null ? 'NX2_CARD is not set' : null);
 }
