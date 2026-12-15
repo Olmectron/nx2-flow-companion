@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 
+import '../app_state.dart';
 import '../model/config.dart';
 import '../model/styles.dart';
 import 'companion_settings.dart';
@@ -62,22 +63,26 @@ class _ArtPageState extends State<ArtPage> {
         backgrounds: lacks.contains('background') ? want.backgrounds : const [],
       );
       try {
-        final c = await s.autoPick(
-          g,
-          mine,
-          heroes: heroes,
-          otherNames: [
-            for (final n in names[g.titleId] ?? const <String>[])
-              if (n != g.title) n,
-          ],
-        );
+        // (a plugin's game with its disc's code: its covers from GameTDB, SteamGridDB only for backgrounds)
+        final byTdb = g.isPlugin && g.coverCode.isNotEmpty && g.coverSite.isNotEmpty && mine.backgrounds.isEmpty;
+        final c = byTdb
+            ? ArtChoice()
+            : await s.autoPick(
+                g,
+                mine,
+                heroes: heroes,
+                otherNames: [
+                  for (final n in names[g.titleId] ?? const <String>[])
+                    if (n != g.title) n,
+                ],
+              );
         if (c == null) {
           log.insert(0, (false, '${g.title}: not found on SteamGridDB (open it on the Games page to search by another name)'));
         } else {
           final made = await s.applyArt(g, c, mine);
           log.insert(0, (
             made.isNotEmpty,
-            '${g.title}: ${made.isEmpty ? 'SteamGridDB has none of the pictures wanted' : made.join(', ')}',
+            '${g.title}: ${made.isEmpty ? '${byTdb ? 'GameTDB' : 'SteamGridDB'} has none of the pictures wanted' : made.join(', ')}',
           ));
         }
       } catch (e) {

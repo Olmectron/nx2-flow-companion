@@ -341,10 +341,18 @@ class AppState extends ChangeNotifier {
   /// The game's pictures made of what was chosen and put in the queue. Returns what was done, in words.
   Future<List<String>> applyArt(Game g, ArtChoice c, ArtNeeds want) async {
     final done = <String>[];
-    if (!g.hasId && (want.wrap || want.front || want.icon)) {
+    if (!g.hasArtId && (want.wrap || want.front || want.icon)) {
       // (covers and icons are filed by title id; backgrounds may go by name)
       want = ArtNeeds(backgrounds: want.backgrounds);
     }
+    if (g.isPlugin && want.icon) {
+      // (a plugin's game shows its program's icon)
+      want = ArtNeeds(wrap: want.wrap, front: want.front, backgrounds: want.backgrounds);
+    }
+    // (GameTDB: by the code in ids.txt, on its Switch site; a plugin's game by its disc's code, on the plugin's site)
+    final tdbCode = g.isPlugin ? g.coverCode : (art?.codes[g.titleId] ?? '');
+    final tdbSite = g.isPlugin ? g.coverSite : 'switch';
+    final tdb = c.gameTdb && tdbCode.isNotEmpty && tdbSite.isNotEmpty;
     Uint8List? logoBytes, heroBytes, coverBytes;
     if (c.logo != null) logoBytes = await sgdb.download(c.logo!.url);
     if (c.heroes.isNotEmpty) heroBytes = await sgdb.download(c.heroes.first.url);
@@ -352,10 +360,9 @@ class AppState extends ChangeNotifier {
 
     if (want.wrap) {
       Uint8List? wrap;
-      final code = art?.codes[g.titleId];
-      if (c.gameTdb && code != null && code.isNotEmpty) {
+      if (tdb) {
         try {
-          final t = await gameTdbWrap(httpClient, code);
+          final t = await gameTdbWrap(httpClient, tdbCode, site: tdbSite);
           if (t != null) wrap = await asJpeg(t);
         } catch (_) {}
       }
@@ -363,13 +370,24 @@ class AppState extends ChangeNotifier {
         wrap = await composeWrap(WrapParts(front: coverBytes, hero: heroBytes, logo: logoBytes, title: g.title));
       }
       if (wrap != null) {
-        await queue.add(wrapPath(g.titleId), wrap, 'Case wrap of ${g.title}');
+        await queue.add(wrapPath(g.artId), wrap, 'Case wrap of ${g.title}');
         done.add('case wrap');
       }
     }
-    if ((want.front || (want.wrap && !done.contains('case wrap'))) && coverBytes != null) {
-      await queue.add(frontPath(g.titleId), await makeFront(coverBytes), 'Cover of ${g.title}');
-      done.add('cover');
+    if (want.front || (want.wrap && !done.contains('case wrap'))) {
+      Uint8List? front;
+      if (tdb && g.isPlugin) {
+        // (a plugin's game: GameTDB's own front, as it is; a Switch game's front comes from SteamGridDB)
+        try {
+          final t = await gameTdbFront(httpClient, tdbCode, site: tdbSite);
+          if (t != null) front = await asJpeg(t);
+        } catch (_) {}
+      }
+      if (front == null && coverBytes != null) front = await makeFront(coverBytes);
+      if (front != null) {
+        await queue.add(frontPath(g.artId), front, 'Cover of ${g.title}');
+        done.add('cover');
+      }
     }
     if (want.icon) {
       final src = c.square ?? c.icon;

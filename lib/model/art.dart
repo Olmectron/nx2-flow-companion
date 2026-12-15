@@ -65,11 +65,16 @@ class ArtIndex {
     return a;
   }
 
-  List<String> _names(Game g) => [if (g.hasId) g.titleId, if (codes[g.titleId] != null) codes[g.titleId]!.toLowerCase()];
+  List<String> _names(Game g) => [
+    if (g.hasId) g.titleId,
+    if (codes[g.titleId] != null) codes[g.titleId]!.toLowerCase(),
+    if (g.coverCode.isNotEmpty) g.coverCode.toLowerCase(),
+  ];
 
   bool hasWrap(Game g) => _names(g).any(wraps.contains);
   bool hasFront(Game g) => _names(g).any(fronts.contains) || hasWrap(g);
-  bool hasIcon(Game g) => g.hasId && icons.contains(g.titleId);
+  // (a plugin's game shows its program's icon: the menu never reads one of the cache for it)
+  bool hasIcon(Game g) => g.isPlugin || (g.hasId && icons.contains(g.titleId));
   int backgroundCount(Game g, String folder) {
     final m = backgrounds[folder] ?? const {};
     return (g.hasId ? (m[g.titleId] ?? 0) : 0) + (m[safeName(g.title).toLowerCase()] ?? 0);

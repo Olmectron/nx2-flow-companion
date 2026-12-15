@@ -151,17 +151,30 @@ class Sgdb {
   }
 }
 
-/// GameTDB's real case wraps, by the code a game's cover is filed under (covers/ids.txt).
-Future<Uint8List?> gameTdbWrap(http.Client client, String code) async {
-  final regions = switch (code.isEmpty ? ' ' : code[code.length - 1]) {
-    'J' => ['JA', 'US', 'EN'],
-    'P' || 'X' || 'Y' || 'Z' || 'D' || 'F' || 'S' || 'I' => ['EN', 'US', 'JA'],
-    'K' => ['KO', 'US', 'EN'],
-    _ => ['US', 'EN', 'JA'],
-  };
-  for (final r in regions) {
-    final res = await client.get(Uri.parse('https://art.gametdb.com/switch/coverfull/$r/$code.jpg'));
-    if (res.statusCode == 200 && res.bodyBytes.length > 1000) return res.bodyBytes;
+List<String> _gameTdbRegions(String code) => switch (code.isEmpty ? ' ' : code[code.length - 1]) {
+  'J' => ['JA', 'US', 'EN'],
+  'P' || 'X' || 'Y' || 'Z' || 'D' || 'F' || 'S' || 'I' => ['EN', 'US', 'JA'],
+  'K' => ['KO', 'US', 'EN'],
+  _ => ['US', 'EN', 'JA'],
+};
+
+/// The first of GameTDB's pictures there is for a code: each kind (its folder on the site) in each of the code's regions.
+Future<Uint8List?> _gameTdb(http.Client client, String site, List<String> kinds, String code) async {
+  final ext = site == 'switch' ? 'jpg' : 'png'; // (the Switch's art is JPEG; the Wii's (GameCube's too) PNG)
+  for (final kind in kinds) {
+    for (final r in _gameTdbRegions(code)) {
+      final res = await client.get(Uri.parse('https://art.gametdb.com/$site/$kind/$r/$code.$ext'));
+      if (res.statusCode == 200 && res.bodyBytes.length > 1000) return res.bodyBytes;
+    }
   }
   return null;
 }
+
+/// GameTDB's real case wraps, by the code a game's cover is filed under (covers/ids.txt, or a plugin's game's disc).
+/// `site`: GameTDB's site for the game ("switch"; "wii" for a GameCube or Wii game, which has them larger as coverfullHQ).
+Future<Uint8List?> gameTdbWrap(http.Client client, String code, {String site = 'switch'}) =>
+    _gameTdb(client, site, site == 'switch' ? ['coverfull'] : ['coverfullHQ', 'coverfull'], code);
+
+/// GameTDB's front cover alone, by code (a plugin's game: GameTDB's Wii site has the GameCube's and the Wii's).
+Future<Uint8List?> gameTdbFront(http.Client client, String code, {String site = 'switch'}) =>
+    _gameTdb(client, site, site == 'switch' ? ['cover'] : ['coverHQ', 'cover'], code);

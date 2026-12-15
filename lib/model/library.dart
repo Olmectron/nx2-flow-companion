@@ -10,8 +10,9 @@ import 'package:archive/archive.dart';
 
 import '../card/card_fs.dart';
 import 'config.dart';
+import 'plugins.dart';
 
-enum GameForm { nup, nsp, xci, folder, nx2, homebrew }
+enum GameForm { nup, nsp, xci, folder, nx2, homebrew, plugin }
 
 class Game {
   Game({required this.path, required this.form, required this.title, this.titleId = '', this.publisher = '', this.size = 0});
@@ -26,6 +27,18 @@ class Game {
   String publisher;
   int size;
 
+  /// A plugin's game (plugins.dart): its plugin's id, what the game is ("GameCube and Wii - Wii"), and the code GameTDB files
+  /// it under with the GameTDB site that has its covers ("wii"), when its disc's header gave the code.
+  String plugin = '';
+  String pluginName = '';
+  String coverCode = '';
+  String coverSite = '';
+  bool get isPlugin => form == GameForm.plugin;
+
+  /// What its covers are filed under (the name of its cover's file in covers/): its title id, or a plugin's game's code.
+  bool get hasArtId => hasId || coverCode.isNotEmpty;
+  String get artId => hasId ? titleId : coverCode;
+
   bool get isGame => form != GameForm.homebrew;
   bool get hasId => titleId.length == 16;
 
@@ -39,6 +52,7 @@ class Game {
     GameForm.folder => 'Game folder',
     GameForm.nx2 => 'nx2-layered',
     GameForm.homebrew => 'Homebrew',
+    GameForm.plugin => pluginName.isEmpty ? 'Plugin' : pluginName,
   };
 
   /// The name the menu's per-game pictures may be filed under besides the title id (style.cpp GamePicture).
@@ -187,6 +201,8 @@ class LibraryScan {
     games.removeWhere(
       (g) => g.form == GameForm.nsp && g.titleId.endsWith('800') && baseIds.contains('${g.titleId.substring(0, 13)}000'),
     );
+    // (the games of the plugins' programs, from the folders the plugins name)
+    games.addAll(await scanPluginGames(fs, onStatus: onStatus));
     onStatus?.call('Looking in /switch');
     games.addAll(await _homebrew());
     onStatus?.call('${games.length} found');
