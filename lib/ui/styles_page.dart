@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 
 import '../model/styles.dart';
 import '../transfer/style_package.dart';
+import '../styles/catalogue.dart';
+import 'layout_editor/editor_page.dart';
+import 'layout_editor/open_save.dart';
 import 'pick.dart';
 import 'shared_styles.dart';
 import 'sound_convert.dart';
@@ -50,17 +53,31 @@ class StylesPage extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => const DefaultTabController(
+  Widget build(BuildContext context) => DefaultTabController(
     length: 2,
     child: Column(
       children: [
-        TabBar(
-          tabs: [
-            Tab(text: 'On the console'),
-            Tab(text: 'Shared by others'),
+        Row(
+          children: [
+            const Expanded(
+              child: TabBar(
+                tabs: [
+                  Tab(text: 'On the console'),
+                  Tab(text: 'Shared by others'),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: TextButton.icon(
+                onPressed: () => startNewStyle(context),
+                icon: const Icon(Icons.design_services_outlined),
+                label: const Text('Layout editor'),
+              ),
+            ),
           ],
         ),
-        Expanded(
+        const Expanded(
           child: TabBarView(
             children: [
               _OwnStyles(),
@@ -108,6 +125,11 @@ class _OwnStyles extends StatelessWidget {
                   leadingIcon: const Icon(Icons.folder_outlined),
                   onPressed: () => StylesPage._install(context, zip: false),
                   child: const Text('From a folder…'),
+                ),
+                MenuItemButton(
+                  leadingIcon: const Icon(Icons.design_services_outlined),
+                  onPressed: () => startNewStyle(context),
+                  child: const Text('A new one, in the layout editor…'),
                 ),
                 const Divider(),
                 MenuItemButton(
@@ -235,6 +257,11 @@ class _StyleCard extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    IconButton(
+                      tooltip: st.builtin ? 'Make a copy of it in the layout editor' : 'Edit it in the layout editor',
+                      icon: const Icon(Icons.design_services_outlined),
+                      onPressed: () => _edit(context, st),
+                    ),
                     if (!st.builtin && st.problem == null)
                       IconButton(
                         tooltip: 'Share it',
@@ -272,6 +299,21 @@ class _StyleCard extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+Future<void> _edit(BuildContext context, StyleInfo st) async {
+  final s = AppScope.read(context);
+  try {
+    if (st.builtin) {
+      final b = s.builtins.firstWhere((x) => x.id == st.id);
+      await openLayoutEditor(context, docOfBuiltin(b), EditorOrigin.builtin(b.id));
+    } else {
+      final doc = docOfPackage(await readCardStyle(s.fs!, st.folder!), s.builtins);
+      if (context.mounted) await openLayoutEditor(context, doc, EditorOrigin.card(st.folder!));
+    }
+  } catch (e) {
+    if (context.mounted) toast(context, '$e', error: true);
   }
 }
 
