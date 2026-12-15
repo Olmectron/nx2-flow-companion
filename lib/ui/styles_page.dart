@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../model/styles.dart';
 import '../transfer/style_package.dart';
+import 'look_editor.dart';
 import 'pick.dart';
 import 'shared_styles.dart';
 import 'sound_convert.dart';
@@ -186,7 +187,10 @@ class _StyleCard extends StatelessWidget {
                       ],
                     ],
                   ),
-                  Text([st.id, if (st.author.isNotEmpty) 'by ${st.author}'].join(' · '), style: t.textTheme.bodySmall),
+                  Text(
+                    [st.id, if (st.author.isNotEmpty) 'by ${st.author}', if (st.only.isNotEmpty) 'only for the ${st.only} view'].join(' · '),
+                    style: t.textTheme.bodySmall,
+                  ),
                   if (st.description.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
@@ -260,8 +264,14 @@ class _StyleCard extends StatelessWidget {
                           if (yes == true) await s.removeStyle(st);
                         },
                       ),
+                    IconButton(
+                      tooltip: 'Colours and fonts',
+                      icon: const Icon(Icons.palette_outlined),
+                      onPressed: st.problem == null ? () => showLookEditor(context, st) : null,
+                    ),
                     FilledButton.tonal(
-                      onPressed: inUse || st.problem != null ? null : () => s.useStyle(st),
+                      // (one made for a kind of view is that view's: chosen as its layout, in Views)
+                      onPressed: inUse || st.problem != null || st.only.isNotEmpty ? null : () => s.useStyle(st),
                       child: const Text('Use'),
                     ),
                   ],

@@ -92,8 +92,9 @@ class _ViewsPageState extends State<ViewsPage> {
                     }),
                     itemBuilder: (context, i) {
                       final v = s.views[i];
+                      final own = s.allStyles.where((x) => x.only.isNotEmpty && x.only == v.source && x.problem == null).firstOrNull;
                       final style = v.style.isEmpty
-                          ? 'the menu\'s style'
+                          ? (own != null ? 'its own style, ${own.name}' : 'the menu\'s style')
                           : (s.allStyles.where((x) => x.id == v.style).firstOrNull?.name ?? v.style);
                       return Card.outlined(
                         key: ObjectKey(v),
@@ -182,10 +183,18 @@ Future<bool> _editView(BuildContext context, AppState s, ViewDef v) async {
                     value: style,
                     decoration: const InputDecoration(labelText: 'Style', border: OutlineInputBorder()),
                     items: [
-                      const DropdownMenuItem(value: '', child: Text('The menu\'s (L / R)')),
-                      for (final st in s.allStyles.where((x) => x.problem == null))
+                      DropdownMenuItem(
+                        value: '',
+                        child: Text(() {
+                          final own = s.allStyles.where((x) => x.only.isNotEmpty && x.only == source && x.problem == null).firstOrNull;
+                          return own != null ? 'Its own: ${own.name}' : 'The menu\'s (L / R)';
+                        }()),
+                      ),
+                      // (a style made for one kind of view only for a view of that kind)
+                      for (final st in s.allStyles.where((x) => x.problem == null && (x.only.isEmpty || x.only == source)))
                         DropdownMenuItem(value: st.id, child: Text(st.name)),
-                      if (style.isNotEmpty && !s.allStyles.any((x) => x.id == style))
+                      if (style.isNotEmpty &&
+                          !s.allStyles.any((x) => x.id == style && x.problem == null && (x.only.isEmpty || x.only == source)))
                         DropdownMenuItem(value: style, child: Text(style)),
                     ],
                     onChanged: (x) => setState(() => style = x!),
