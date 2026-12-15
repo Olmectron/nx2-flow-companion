@@ -62,6 +62,11 @@ flutter:
   assets:
     - assets/builtin_styles.json
     - assets/previews/
+  fonts:
+    # The menu's own font (Aileron Regular, CC0), for the layout editor's preview.
+    - family: Aileron
+      fonts:
+        - asset: assets/fonts/Aileron-Regular.ttf
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in

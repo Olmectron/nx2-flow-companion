@@ -34,6 +34,12 @@ needs internet access:
 - **Shared styles**: the styles people share on GitHub (`Olmectron/nx2-flow-styles`), with their previews, installed from here;
   and a style of yours checked, saved as a .zip and put there with your own GitHub account. The menu's own styles have
   previews too, drawn by the menu itself on a PC (`menu/preview/`) with made-up games (`assets/previews/`).
+- **Layout editor**: a style drawn as the menu draws it, with games that don't exist, its `layout.js` run by the same
+  JavaScript engine the console runs (QuickJS-ng). What is on it (background layers, panels, texts, buttons, the
+  game's name, the clock, the pills...) is picked on the picture, dragged, resized, and its keys and colours set beside it;
+  the layout can be a built-in's (`"layout": "builtin:<id>"`) or its own, typed there, and style.json can be typed too.
+  It opens a built-in (as a copy), a style of the card, a folder or a `.zip`, or starts one from nothing, and saves
+  the same files the menu reads: to the card (SD or FTP), a folder, a `.zip`, or shared, with a `preview.png` drawn by it.
 - **Mods** (0.7.0): a game's mods and patches, for the game loader and LayeredFS alike. A folder, a `.zip` or a patch is looked at
   first, and what is in it is put where nx2-flow expects it: files in `/nx2-flow/<title id>/modsets/<name>/`, `.ips` and
   `.ips32` in `exefs_patches/<name>/` (a `.pchtxt` is made into `.ips`), `.nxh` code in the mod's `Code/`. Each is turned on or
@@ -105,6 +111,11 @@ flutter build windows --release
 flutter test
 ```
 
+The layout editor's JavaScript engine is `native/` (QuickJS-ng, the copy nx2-flow's menu builds, and `nxjs.c`), built
+with the program as `nxjs.dll` (`libnxjs.so` on Linux, in `lib/`). Without it the editor still draws a style, with its
+games in a plain row. `flutter test` finds it through `NXJS_LIB` (the tests of it are skipped without it), and
+`flutter test tool/editor_shots_test.dart` draws every built-in beside the menu's own picture of it, in `tool/shots/editor/`.
+
 - `dart run tool/sync_styles.dart [nx2-flow/menu/styles]` copies nx2-flow's built-in styles (by default from an
   nx2-flow checkout beside this one, `../nx2-flow/menu/styles`) into `assets/builtin_styles.json`; run it when the menu's
   styles change.
@@ -114,14 +125,18 @@ flutter test
 
 The code: `lib/card/` (the SD card and the FTP client), `lib/model/` (the library, menu.cfg and views.txt, styles and
 what they show, where pictures go), `lib/sgdb/` (SteamGridDB),
-`lib/extract/` (games unpacked for LayeredFS), `lib/nup/` (LZ4B), `lib/styles/` (shared styles), `lib/art/` (case wraps, covers, icons), `lib/transfer/`
-(the queue, styles from zips), `lib/ui/` (the pages).
+`lib/extract/` (games unpacked for LayeredFS), `lib/nup/` (LZ4B), `lib/styles/` (shared styles; a style's keys, its layout.js
+and its picture for the layout editor), `lib/art/` (case wraps, covers, icons), `lib/transfer/`
+(the queue, styles from zips), `lib/ui/` (the pages; `lib/ui/layout_editor/`).
 
 ## Thanks
 
 The LZ4B format and the original repacker are [hellmew](https://github.com/hellmew)'s work, from nx2-flow
 [pull request #69](https://github.com/Olmectron/nx2-flow/pull/69). Their script is in [tools/](tools/), as they wrote
 it. Thank you, hellmew!
+
+The menu's font, Aileron (`assets/fonts/`), is Sora Sagano's, CC0 (public domain). QuickJS-ng (`native/quickjs/`) is
+Fabrice Bellard's, Charlie Gordon's and the QuickJS-ng authors', under the MIT license (`native/quickjs/LICENSE`).
 
 ## License
 

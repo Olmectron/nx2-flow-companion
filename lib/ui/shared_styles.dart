@@ -199,11 +199,13 @@ class _SharedStylesState extends State<SharedStyles> {
 }
 
 /// A style made ready to share: checked, saved as a .zip, and GitHub's page opened for it to be put on.
-Future<void> showShareStyle(BuildContext context, {String? cardFolder}) async {
+Future<void> showShareStyle(BuildContext context, {String? cardFolder, StylePackage? package}) async {
   final s = AppScope.read(context);
   final StylePackage pkg;
   try {
-    if (cardFolder != null) {
+    if (package != null) {
+      pkg = package;
+    } else if (cardFolder != null) {
       pkg = await readCardStyle(s.fs!, cardFolder);
     } else {
       final own = s.cardStyles;
