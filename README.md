@@ -15,6 +15,8 @@ needs internet access:
 - **Lists what nx2-flow lists**: the games folder (`menu.cfg`'s `games`; NUP files whole or in parts, NSP and XCI
   files, game folders), nx2-layered's folders in `/nx2/`, and homebrew in `/switch/`. Title ids come from the menu's
   own cache (`cache/library.txt`) or are read from the files' headers (a few KB each, never whole games).
+  Also the games of nx2-flow's plugins (`/nx2-flow/plugins/*.ini`, experimental: another program's games, such as
+  GameCube and Wii discs for an emulator), with the code each disc's header gives.
 - **Downloads pictures from SteamGridDB** with your own API key, chosen by hand (Games page) or picked for every game
   at once (Download art page). What is downloaded follows the styles L and R go through:
 
@@ -22,6 +24,7 @@ needs internet access:
   |---|---|
   | turning cases (Coverflow, Showroom, Shelf…) | `/nx2-flow/covers/full/<title id>.jpg`: back, spine and front. GameTDB's real wrap when `covers/ids.txt` gives the game's code; otherwise made of SteamGridDB's cover, background and logo |
   | flat covers | `/nx2-flow/covers/<title id>.jpg` |
+  | (a plugin's game with a disc code) | the same two files named by that code (`covers/full/<code>.jpg`, `covers/<code>.jpg`), from GameTDB's site the plugin names (`covers = wii`), without SteamGridDB |
   | square tiles (Home, Channels, Cards…) | `/nx2-flow/cache/<title id>.jpg`, a 256×256 JPEG (a square tile picture, else an icon) |
   | the selected game's picture (Tiles, Waves, Showcase…) | `<the layer's folder>/<title id or name>/sgdb-<id>.jpg`, one or more; the menu picks one at random |
 

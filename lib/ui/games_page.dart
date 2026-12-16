@@ -6,7 +6,7 @@ import '../model/library.dart';
 import 'art_dialog.dart';
 import 'scope.dart';
 
-enum _Filter { all, missing, switch2, switch1, homebrew }
+enum _Filter { all, missing, switch2, switch1, plugins, homebrew }
 
 class GamesPage extends StatefulWidget {
   const GamesPage({super.key});
@@ -37,7 +37,8 @@ class _GamesPageState extends State<GamesPage> {
               _Filter.all => g.isGame,
               _Filter.missing => g.isGame && s.art != null && s.art!.missing(g, needs).isNotEmpty,
               _Filter.switch2 => g.isSwitch2,
-              _Filter.switch1 => g.isGame && !g.isSwitch2,
+              _Filter.switch1 => g.isGame && !g.isSwitch2 && !g.isPlugin,
+              _Filter.plugins => g.isPlugin,
               _Filter.homebrew => !g.isGame,
             };
           }).toList();
@@ -67,6 +68,7 @@ class _GamesPageState extends State<GamesPage> {
                                 _Filter.missing => 'Missing pictures',
                                 _Filter.switch2 => 'Switch 2',
                                 _Filter.switch1 => 'Switch 1',
+                                _Filter.plugins => 'Plugins',
                                 _Filter.homebrew => 'Homebrew',
                               }),
                               selected: filter == f,
@@ -135,7 +137,12 @@ class _GameTile extends StatelessWidget {
         subtitle: Text(
           [
             game.formName,
-            if (game.hasId) game.titleId.toUpperCase() else 'title id not known',
+            if (game.hasId)
+              game.titleId.toUpperCase()
+            else if (game.coverCode.isNotEmpty)
+              game.coverCode
+            else
+              'title id not known',
             if (game.publisher.isNotEmpty) game.publisher,
           ].join(' · '),
           maxLines: 1,
