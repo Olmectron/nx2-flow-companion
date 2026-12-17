@@ -44,8 +44,6 @@ void main() {
     // (and for a card's dump of three games)
     expect(xciGamesFile('$kDefaultGames/Three Games Collection [0100A00000010000+0100A00000020000+0100A00000030000][v0][US].xci'),
         '$kCache/685b62c8573b5861.xcigames');
-    expect(idsInName(xci), ['0100a00000010000', '0100a00000020000', '0100a00000030000']);
-    expect(idsInName('Game [0100A00000010000].xci'), isEmpty);
   });
 
   test('its games, by the names the menu read', () async {
@@ -65,14 +63,14 @@ void main() {
     expect(found.where((g) => g.titleId == '0100b00000010800'), hasLength(1));
   });
 
-  test('by its name, when the menu hasn\'t read it (or it changed since)', () async {
+  test('whole, as the menu lists it, when the menu hasn\'t read it (or it changed since)', () async {
     final kept = File('${card.path}${xciGamesFile('$kDefaultGames/$xci')}')..createSync(recursive: true);
     kept.writeAsStringSync('size=999\n0100a00000010000=Old\n');
     final found = await LibraryScan(LocalCardFs(card.path)).scanAll(MenuConfig.parse(''));
-    expect([for (final g in found.where((g) => g.form == GameForm.xci)) '${g.titleId} ${g.title}'], [
-      '0100a00000010000 Collection (1 of 3)',
-      '0100a00000020000 Collection (2 of 3)',
-      '0100a00000030000 Collection (3 of 3)',
-    ]);
+    final xcis = found.where((g) => g.form == GameForm.xci).toList();
+    expect([for (final g in xcis) g.path], ['$kDefaultGames/$xci']);
+    expect(xcis.single.hasId, isFalse);
+    // (and the update beside it is listed by itself, as the menu lists it: no game of the dump is known to take it)
+    expect(found.where((g) => g.titleId == '0100a00000010800'), hasLength(1));
   });
 }

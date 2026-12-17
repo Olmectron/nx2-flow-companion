@@ -117,12 +117,6 @@ String idInName(String name) {
   return m == null ? '' : m.group(1)!.toLowerCase();
 }
 
-/// The title ids a game card's dump says it holds in its name, "[0100...+0100...+0100...]" (empty when it says one, or none).
-List<String> idsInName(String name) {
-  final m = RegExp(r'\[([0-9a-fA-F]{16}(?:\+[0-9a-fA-F]{16})+)\]').firstMatch(name);
-  return m == null ? const [] : [for (final id in m.group(1)!.split('+')) id.toLowerCase()];
-}
-
 /// Where the menu keeps what a game card's dump holds (app.cpp CardGames): kCache/(FNV-1a of its path).xcigames.
 String xciGamesFile(String cardPath) {
   var hash = 0xcbf29ce484222325;
@@ -242,8 +236,9 @@ class LibraryScan {
     return games;
   }
 
-  /// The games of a game card's dump: those the menu read with the console's keys (its kCache file, for the file's size), else
-  /// the ids its name gives. One alone: the dump itself, its title id and name set.
+  /// The games of a game card's dump: those the menu read with the console's keys (its kCache file, for the file's size). One
+  /// alone: the dump itself, its title id and name set. None (the menu hasn't read it, or can't, without the keys): the dump
+  /// as the menu lists it then, whole. (Not by the ids in its name: the menu's views and picks would name games it doesn't list.)
   Future<List<Game>> _cardGames(Game g) async {
     final found = <(String, String)>[];
     final kept = await fs.read(xciGamesFile(g.path));
@@ -255,7 +250,6 @@ class LibraryScan {
         });
       }
     }
-    if (found.isEmpty) found.addAll([for (final id in idsInName(cardName(g.path))) (id, '')]);
     if (found.length == 1) {
       g.titleId = found.first.$1;
       if (found.first.$2.isNotEmpty) g.title = found.first.$2;
@@ -266,7 +260,7 @@ class LibraryScan {
         Game(
           path: '${g.path}#${found[k].$1}',
           form: GameForm.xci,
-          title: found[k].$2.isNotEmpty ? found[k].$2 : '${g.title} (${k + 1} of ${found.length})',
+          title: found[k].$2.isNotEmpty ? found[k].$2 : g.title, // (as the menu names one it has no name for)
           titleId: found[k].$1,
           publisher: g.publisher,
           size: g.size,
