@@ -160,7 +160,7 @@ List<String> _gameTdbRegions(String code) => switch (code.isEmpty ? ' ' : code[c
 
 /// The first of GameTDB's pictures there is for a code: each kind (its folder on the site) in each of the code's regions.
 Future<Uint8List?> _gameTdb(http.Client client, String site, List<String> kinds, String code) async {
-  final ext = site == 'switch' ? 'jpg' : 'png'; // (the Switch's art is JPEG; the Wii's (GameCube's too) PNG)
+  final ext = site == 'switch' || site == '3ds' ? 'jpg' : 'png'; // (the Switch's and the 3DS's art is JPEG; the Wii's (GameCube's too) PNG)
   for (final kind in kinds) {
     for (final r in _gameTdbRegions(code)) {
       final res = await client.get(Uri.parse('https://art.gametdb.com/$site/$kind/$r/$code.$ext'));
