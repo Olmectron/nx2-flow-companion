@@ -17,8 +17,17 @@ enum GameForm { nup, nsp, xci, folder, nx2, homebrew, plugin }
 class Game {
   Game({required this.path, required this.form, required this.title, this.titleId = '', this.publisher = '', this.size = 0});
 
-  /// What the menu knows it by: a whole file, a container's first part, or a folder (views.txt uses it).
+  /// What the menu knows it by: a whole file, a container's first part, or a folder (views.txt uses it). One game of a game
+  /// card's dump that holds several: the file's, then "#" and its title id (as the menu lists it).
   final String path;
+
+  /// The file itself: [path] without the "#<title id>" of one game of several in a game card's dump.
+  String get file {
+    final at = path.lastIndexOf('#');
+    return at > 0 && form == GameForm.xci && RegExp(r'^[0-9a-f]{16}$').hasMatch(path.substring(at + 1))
+        ? path.substring(0, at)
+        : path;
+  }
   final GameForm form;
   String title;
 
@@ -108,6 +117,23 @@ String idInName(String name) {
   return m == null ? '' : m.group(1)!.toLowerCase();
 }
 
+/// The title ids a game card's dump says it holds in its name, "[0100...+0100...+0100...]" (empty when it says one, or none).
+List<String> idsInName(String name) {
+  final m = RegExp(r'\[([0-9a-fA-F]{16}(?:\+[0-9a-fA-F]{16})+)\]').firstMatch(name);
+  return m == null ? const [] : [for (final id in m.group(1)!.split('+')) id.toLowerCase()];
+}
+
+/// Where the menu keeps what a game card's dump holds (app.cpp CardGames): kCache/(FNV-1a of its path).xcigames.
+String xciGamesFile(String cardPath) {
+  var hash = 0xcbf29ce484222325;
+  for (final b in utf8.encode(cardPath)) {
+    hash = (hash ^ b) * 0x100000001b3; // (Dart's ints wrap at 64 bits, as the menu's do)
+  }
+  // (in two halves: Dart's toUnsigned(64) leaves a number with its top bit set negative, and its hex with a minus)
+  final hex = (hash >>> 32).toRadixString(16).padLeft(8, '0') + (hash & 0xFFFFFFFF).toRadixString(16).padLeft(8, '0');
+  return '$kCache/$hex.xcigames';
+}
+
 /// A file's name without its ending and the tags in brackets.
 String plainName(String name) {
   var n = name;
@@ -193,9 +219,16 @@ class LibraryScan {
         }
       }
     }
-    // (an NSP that is an update goes with its game's; listed by itself only when its game isn't here)
+    // (a game card's dump that holds several games: each listed by itself, as the menu lists them)
+    for (var k = games.length - 1; k >= 0; k--) {
+      if (games[k].form == GameForm.xci) {
+        final split = await _cardGames(games[k]);
+        if (split.length > 1) games.replaceRange(k, k + 1, split);
+      }
+    }
+    // (an NSP that is an update goes with its game's, a game card's games' too; listed by itself only when its game isn't here)
     final baseIds = games
-        .where((g) => g.form == GameForm.nsp && g.hasId && !g.titleId.endsWith('800'))
+        .where((g) => (g.form == GameForm.nsp || g.form == GameForm.xci) && g.hasId && !g.titleId.endsWith('800'))
         .map((g) => g.titleId)
         .toSet();
     games.removeWhere(
@@ -207,6 +240,38 @@ class LibraryScan {
     games.addAll(await _homebrew());
     onStatus?.call('${games.length} found');
     return games;
+  }
+
+  /// The games of a game card's dump: those the menu read with the console's keys (its kCache file, for the file's size), else
+  /// the ids its name gives. One alone: the dump itself, its title id and name set.
+  Future<List<Game>> _cardGames(Game g) async {
+    final found = <(String, String)>[];
+    final kept = await fs.read(xciGamesFile(g.path));
+    if (kept != null) {
+      final s = parseSettings(utf8.decode(kept, allowMalformed: true));
+      if (s['size'] == '${g.size}') {
+        s.forEach((key, name) {
+          if (RegExp(r'^0[0-9a-f]{15}$').hasMatch(key)) found.add((key, name.trim()));
+        });
+      }
+    }
+    if (found.isEmpty) found.addAll([for (final id in idsInName(cardName(g.path))) (id, '')]);
+    if (found.length == 1) {
+      g.titleId = found.first.$1;
+      if (found.first.$2.isNotEmpty) g.title = found.first.$2;
+    }
+    if (found.length < 2) return [g];
+    return [
+      for (var k = 0; k < found.length; k++)
+        Game(
+          path: '${g.path}#${found[k].$1}',
+          form: GameForm.xci,
+          title: found[k].$2.isNotEmpty ? found[k].$2 : '${g.title} (${k + 1} of ${found.length})',
+          titleId: found[k].$1,
+          publisher: g.publisher,
+          size: g.size,
+        ),
+    ];
   }
 
   Future<bool> _isGameFolder(String at) async {
