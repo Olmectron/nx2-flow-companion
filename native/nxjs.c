@@ -28,8 +28,8 @@ static double now_s(void) {
     return (double)t.tv_sec + (double)t.tv_nsec / 1e9;
 }
 
-static int interrupt(JSRuntime* rt, void* opaque) {
-    (void)rt;
+static int interrupt(JSContext* ctx, void* opaque) {
+    (void)ctx;
     return now_s() > ((Nxjs*)opaque)->deadline ? 1 : 0;
 }
 
