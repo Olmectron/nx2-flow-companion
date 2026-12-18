@@ -328,7 +328,7 @@ class _SendPageState extends State<SendPage> {
                 children: [
                   Icon(Icons.check_circle, color: t.colorScheme.primary),
                   const SizedBox(width: 12),
-                  Expanded(child: SelectableText('$done\nIn the menu, "Look for games again" shows it.')),
+                  Expanded(child: SelectableText('$done\nIn the menu, Settings > Library > Rescan library shows it.')),
                 ],
               ),
             ),

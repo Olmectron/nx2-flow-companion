@@ -187,7 +187,7 @@ Future<bool> _editView(BuildContext context, AppState s, ViewDef v) async {
                         value: '',
                         child: Text(() {
                           final own = s.allStyles.where((x) => x.only.isNotEmpty && x.only == source && x.problem == null).firstOrNull;
-                          return own != null ? 'Its own: ${own.name}' : 'The menu\'s (L / R)';
+                          return own != null ? 'Its own: ${own.name}' : 'The menu\'s (a stick pressed in)';
                         }()),
                       ),
                       // (a style made for one kind of view only for a view of that kind)

@@ -1189,7 +1189,11 @@ class StylePainter extends CustomPainter {
 
   static const _barY = kScreenH - 22 - 30;
 
-  String key(String action) => look.labels ? (kActionKey[action] ?? '') : '';
+  String key(String action) {
+    if (!look.labels) return '';
+    if (action == 'start_settings') return look.keyX == 'options' ? 'X' : '';
+    return kActionKey[action] ?? (action == look.keyX ? 'X' : action == look.keyY ? 'Y' : '');
+  }
 
   double pillWidth(String hint, String label) {
     final hw = hint.isEmpty ? 0.0 : math.max(24.0, measure(hint, 16) + 14);
@@ -1219,7 +1223,7 @@ class StylePainter extends CustomPainter {
         if (kPillWord.containsKey(action)) pills.add((action, label.isEmpty ? kPillWord[action]! : label));
       }
     } else {
-      pills.addAll(const [('play', 'Play'), ('flip', 'Flip'), ('options', 'Options'), ('start_settings', 'Start settings'), ('views', 'Views'), ('shelf', 'Style')]);
+      pills.addAll(const [('play', 'Play'), ('options', 'Game settings'), ('flip', 'Flip'), ('views', 'Views'), ('shelf', 'Style')]);
     }
     var total = 0.0;
     for (final (a, l) in pills) {

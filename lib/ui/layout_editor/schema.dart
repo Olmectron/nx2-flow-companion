@@ -269,7 +269,7 @@ ElementDef? elementOf(String key, StyleDoc doc) {
         Field('endless', K.flag, 'Endless shelf', help: 'Left out: on, but off in grids and arranged styles'),
         Field('folders', K.flag, 'Folders as items', def: false, help: 'Grid or arranged styles only'),
         Field('only', K.choice, 'Made for one view only', def: '', choices: ['', 'homebrew'],
-            help: 'homebrew: the homebrew view\'s own; left out of L / R elsewhere'),
+            help: 'homebrew: the homebrew view\'s own; left out of the cycle elsewhere'),
       ]);
     case 'palette':
       final pal = paletteOf(doc.json);

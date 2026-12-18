@@ -126,7 +126,7 @@ class _ServePageState extends State<ServePage> {
             Text('Games on this computer, played on the console', style: t.textTheme.headlineSmall),
             const SizedBox(height: 4),
             Text(
-              'Serves a folder of games to a console on the same local network; in nx2-flow, Settings > Games from: PC '
+              'Serves a folder of games to a console on the same local network; in nx2-flow, Settings > USB drive and PC > Games from: PC '
               'lists them. With the game loader an .nsp, .xci or .nup plays as it is, read from here, and so does a game '
               'folder. With LayeredFS a game has to be a folder (exefs/ and romfs.bin: what Unpack (LayeredFS) writes to a '
               'folder of this computer) and the console needs the nx2 fork of kaiHEN that reads an image from the network. '
@@ -322,7 +322,7 @@ class _ServePageState extends State<ServePage> {
             const SizedBox(height: 8),
             Text(
               'nx2-flow finds this computer by itself; where it doesn\'t, type one of the addresses above in its Settings > '
-              'PC address. The first time, Windows asks whether to let the companion through its firewall: allow it on '
+              'USB drive and PC > PC address. The first time, Windows asks whether to let the companion through its firewall: allow it on '
               'private and on public networks (to Windows, a cable straight to the console is a public network).',
               style: t.textTheme.bodySmall,
             ),

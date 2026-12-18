@@ -390,7 +390,7 @@ class _ExtractPageState extends State<ExtractPage> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: SelectableText(
-                      '$done\nReady for LayeredFS. In the menu, "Look for games again" shows it (the Transfer screen does when it closes).',
+                      '$done\nReady for LayeredFS. In the menu, Settings > Library > Rescan library shows it (the Transfer screen does when it closes).',
                     ),
                   ),
                 ],

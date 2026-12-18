@@ -248,7 +248,7 @@ class _CardPageState extends State<CardPage> {
             title: const Text('Close nx2-flow on the console before changing its settings here'),
             subtitle: const Text(
               'The menu writes menu.cfg when it closes: what was changed while it ran would be written over. '
-              'Pictures and styles can be sent at any time; "Look for games again" in the menu shows them.',
+              'Pictures and styles can be sent at any time; Settings > Library > Rescan library in the menu shows them.',
             ),
           ),
         ),

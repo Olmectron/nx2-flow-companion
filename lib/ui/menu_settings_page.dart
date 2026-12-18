@@ -72,7 +72,7 @@ class _MenuSettingsPageState extends State<MenuSettingsPage> {
                     children: [
                       ListTile(
                         title: const Text('Style'),
-                        subtitle: const Text('How the games stand; L and R change it on the console'),
+                        subtitle: const Text('How the games stand; a stick pressed in changes it on the console'),
                         trailing: DropdownButton<String>(
                           value: styles.any((x) => x.id == c.style) ? c.style : '',
                           items: [
@@ -220,7 +220,8 @@ class _MenuSettingsPageState extends State<MenuSettingsPage> {
                               'music',
                             }.contains(e.key),
                           )
-                          .map((e) => '${e.key}=${e.value}')
+                          // (nx2-flow 0.9.0 keeps the user's SteamGridDB key there: a secret, not for a screen that may be shared)
+                          .map((e) => e.key == 'sgdb_key' && e.value.isNotEmpty ? '${e.key}=(hidden)' : '${e.key}=${e.value}')
                           .join('\n'),
                       style: const TextStyle(fontFamily: 'monospace'),
                     ),

@@ -16,9 +16,9 @@ needs internet access:
   files, game folders), nx2-layered's folders in `/nx2/`, and homebrew in `/switch/`. Title ids come from the menu's
   own cache (`cache/library.txt`) or are read from the files' headers (a few KB each, never whole games).
   Also the games of nx2-flow's plugins (`/nx2-flow/plugins/*.ini`, experimental: another program's games, such as
-  GameCube and Wii discs for an emulator), with the code each disc's header gives.
+  GameCube, Wii and 3DS games), with the code each file gives, or one found by its name.
 - **Downloads pictures from SteamGridDB** with your own API key, chosen by hand (Games page) or picked for every game
-  at once (Download art page). What is downloaded follows the styles L and R go through:
+  at once (Download art page). What is downloaded follows the styles a stick pressed in goes through:
 
   | the styles show | written to the card |
   |---|---|
@@ -28,7 +28,7 @@ needs internet access:
   | square tiles (Home, Channels, Cards…) | `/nx2-flow/cache/<title id>.jpg`, a 256×256 JPEG (a square tile picture, else an icon) |
   | the selected game's picture (Tiles, Waves, Showcase…) | `<the layer's folder>/<title id or name>/sgdb-<id>.jpg`, one or more; the menu picks one at random |
 
-- **Styles**: turn each one on or off in the L / R cycle (`styles_off`), choose the one in use, install one from a
+- **Styles**: turn each one on or off in the cycle of a stick pressed in (`styles_off`), choose the one in use, install one from a
   `.zip` or a folder into `/nx2-flow/styles/<id>/` (style.json, layout.js and any pictures it has), remove it. A
   picture named `preview.png` (or `.jpg`; also `screenshot.*`) at the top of a style's folder is shown as its preview.
   A style's sounds and music (WAV files named in its style.json's `sounds` and `music`) can be compressed to IMA ADPCM
@@ -37,7 +37,7 @@ needs internet access:
 - **Shared styles**: the styles people share on GitHub (`Olmectron/nx2-flow-styles`), with their previews, installed from here;
   and a style of yours checked, saved as a .zip and put there with your own GitHub account. The menu's own styles have
   previews too, drawn by the menu itself on a PC (`menu/preview/`) with made-up games (`assets/previews/`).
-- **Layout editor**: a style drawn as the menu draws it, with games that don't exist, its `layout.js` run by the same
+- **Layout editor** (0.8.0): a style drawn as the menu draws it, with games that don't exist, its `layout.js` run by the same
   JavaScript engine the console runs (QuickJS-ng). What is on it (background layers, panels, texts, buttons, the
   game's name, the clock, the pills...) is picked on the picture, dragged, resized, and its keys and colours set beside it;
   the layout can be a built-in's (`"layout": "builtin:<id>"`) or its own, typed there, and style.json can be typed too.
@@ -84,7 +84,7 @@ needs internet access:
   uploading (FTP). Failed files can be sent again.
 
 Close nx2-flow on the console before changing its settings here: the menu writes `menu.cfg` when it closes. After
-pictures are sent, the menu's "Look for games again" shows them.
+pictures are sent, the menu's Settings > Library > Rescan library shows them.
 
 The SteamGridDB key (steamgriddb.com → Preferences → API) stays on this computer, in the companion's own settings
 file. Nothing of the card is sent anywhere but to the card: no game files, no keys.

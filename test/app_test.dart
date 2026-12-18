@@ -76,6 +76,7 @@ void main() {
     addTearDown(tester.view.reset);
     final tmp = Directory.systemTemp.createTempSync('nx2w');
     makeFakeCard('${tmp.path}/card');
+    File('${tmp.path}/card/nx2-flow/menu.cfg').writeAsStringSync('\nsgdb_key=notforscreens\n', mode: FileMode.append);
     late AppState state;
     await tester.runAsync(() async {
       state = AppState(Prefs(), TransferQueue(Directory('${tmp.path}/out')))..builtins = await loadBuiltins();
@@ -87,6 +88,9 @@ void main() {
     await tester.pumpAndSettle();
     Finder row(String key) => find.byKey(ValueKey(key));
     Set<String> chosen(String key) => tester.widget<SegmentedButton<String>>(row(key)).selected;
+    // (the user's SteamGridDB key: kept, not shown)
+    expect(find.textContaining('notforscreens'), findsNothing);
+    expect(find.textContaining('sgdb_key=(hidden)'), findsOneWidget);
     // (nothing in menu.cfg: what nx2-flow does by itself)
     expect(chosen('start'), {'layered'});
     expect(chosen('start_switch'), {'loader'});
@@ -104,6 +108,7 @@ void main() {
     final lines = cfg.readAsLinesSync();
     expect(lines, contains('start_switch=layered'));
     expect(lines, contains('zzz_unknown=kept'));
+    expect(lines, contains('sgdb_key=notforscreens'));
     expect(lines.where((l) => l.startsWith('start=')), isEmpty);
     await tester.pump(const Duration(seconds: 6));
     await tester.runAsync(() => state.disconnect());

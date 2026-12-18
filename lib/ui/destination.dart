@@ -275,7 +275,7 @@ class DestinationBox extends StatelessWidget {
                 _field(d.receiver, 'The console\'s address', '192.168.0.100'),
                 const SizedBox(height: 4),
                 Text(
-                  'Open nx2-flow\'s Transfer screen on the console (the signal button, or Settings > Receive files from a computer) and '
+                  'Open nx2-flow\'s Transfer screen on the console (the signal button, or Settings > Transfer > Receive files from a computer) and '
                   'leave it open until this ends: it shows the address.',
                   style: small,
                 ),

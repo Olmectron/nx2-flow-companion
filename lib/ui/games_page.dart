@@ -85,7 +85,7 @@ class _GamesPageState extends State<GamesPage> {
                   padding: const EdgeInsets.symmetric(horizontal: 24),
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: Text('The styles in L / R show ${needs.words.join(', ')}.', style: t.textTheme.bodySmall),
+                    child: Text('The styles in the stick\'s cycle show ${needs.words.join(', ')}.', style: t.textTheme.bodySmall),
                   ),
                 ),
               Expanded(

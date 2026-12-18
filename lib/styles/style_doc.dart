@@ -195,13 +195,11 @@ const kActions = [
 const kPillActions = ['play', 'flip', 'options', 'start_settings', 'shelf', 'style', 'settings', 'transfer', 'exit', 'views', 'dump', 'extraction', 'source'];
 const kIcons = ['gear', 'power', 'link', 'info', 'shelf', 'flip', 'check', 'search', 'refresh', 'back', 'left', 'right', 'mail', 'play', 'user', 'warning', 'more'];
 
-/// The pad's button for each action, and the pill's own word (app.cpp's tables).
-const kActionKey = {
-  'play': 'A', 'flip': 'X', 'options': 'Y', 'start_settings': 'ZR', 'shelf': 'RS', 'style': 'RS', 'settings': '-', //
-  'transfer': 'ZL', 'exit': '+', 'views': 'L R', 'dump': 'D', 'extraction': 'E', 'source': '',
-};
+/// The pad's button for each action, as app.cpp's KeyFor has it since nx2-flow 0.9.0 (X and Y do what the style says: Look.keyX,
+/// keyY; any other action has none), and the pill's own word.
+const kActionKey = {'play': 'A', 'shelf': 'RS', 'style': 'RS', 'settings': '-', 'views': 'L R'};
 const kPillWord = {
-  'play': 'Play', 'flip': 'Flip', 'options': 'Options', 'start_settings': 'Start settings', 'shelf': 'Style', 'style': 'Style', //
+  'play': 'Play', 'flip': 'Flip', 'options': 'Game settings', 'start_settings': 'Game settings', 'shelf': 'Style', 'style': 'Style', //
   'settings': 'Settings', 'transfer': 'Receive', 'exit': 'Exit', 'views': 'Views', 'dump': 'Back up card', //
   'extraction': 'Extraction', 'source': 'SD / USB / PC',
 };
@@ -461,6 +459,8 @@ class Look {
     final b = j['buttons'];
     showCorners = _bool(b, 'corners', true);
     labels = _bool(b, 'labels', true);
+    keyX = _str(b, 'x', 'options');
+    keyY = _str(b, 'y', 'flip');
     startHint = _bool(b, 'startHint', false);
     final row = b is Map ? b['row'] : null;
     if (row is Map) {
@@ -552,6 +552,7 @@ class Look {
   late MenuLine title, subtitle, clock, battery, folder;
   final texts = <StyleText>[];
   late bool showCorners, labels, startHint;
+  late String keyX, keyY; // (what X and Y do on the shelf)
   bool showPills = true;
   final pills = <(String, String)>[];
   List<String> rowItems = [];

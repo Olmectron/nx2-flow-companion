@@ -113,7 +113,7 @@ class _ArtPageState extends State<ArtPage> {
           );
           String by(bool Function(ArtNeeds) f) {
             final names = styles.where((st) => f(st.needs)).map((st) => st.name).toList();
-            if (names.isEmpty) return 'No style in L / R shows these';
+            if (names.isEmpty) return 'No style in the stick\'s cycle shows these';
             return 'For ${names.take(6).join(', ')}${names.length > 6 ? ' and ${names.length - 6} more' : ''}';
           }
 
@@ -139,7 +139,7 @@ class _ArtPageState extends State<ArtPage> {
               ),
               const SizedBox(height: 4),
               Text(
-                'What is downloaded follows the styles L and R go through (Styles page). Change any of it here for this download.',
+                'What is downloaded follows the styles a stick pressed in goes through (Styles page). Change any of it here for this download.',
                 style: t.textTheme.bodyMedium,
               ),
               const SectionTitle('Pictures'),

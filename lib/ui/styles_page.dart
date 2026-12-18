@@ -144,7 +144,7 @@ class _OwnStyles extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(24, 16, 24, 96),
               children: [
                 Text(
-                  '$inCycle of ${styles.length} styles are in the L / R cycle. In use: ${StylesPage._name(styles, s.cfg.style)}',
+                  '$inCycle of ${styles.length} styles are in the cycle (a stick pressed in). In use: ${StylesPage._name(styles, s.cfg.style)}',
                   style: t.textTheme.titleMedium,
                 ),
                 const SizedBox(height: 4),
@@ -252,7 +252,7 @@ class _StyleCard extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text('In L / R'),
+                    const Text('In the cycle'),
                     const SizedBox(width: 8),
                     Switch(value: on, onChanged: st.problem == null ? (v) => s.setStyleOn(st, v) : null),
                   ],

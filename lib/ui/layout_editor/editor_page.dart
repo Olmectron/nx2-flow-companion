@@ -771,7 +771,7 @@ class _LayoutEditorPageState extends State<LayoutEditorPage> with SingleTickerPr
       origin = EditorOrigin.card('$kStyles/$id');
       dirty = false;
     });
-    if (mounted) toast(context, '${doc.name} sent to /nx2-flow/styles/$id/: Settings > Styles, Y on the console reads it again');
+    if (mounted) toast(context, '${doc.name} sent to /nx2-flow/styles/$id/: Settings > Look > Style, Y on the console reads it again');
   }
 
   Future<void> saveFolder() async {
@@ -1221,7 +1221,7 @@ class _LayoutEditorPageState extends State<LayoutEditorPage> with SingleTickerPr
               version++;
             }),
           ),
-        FilterChip(label: const Text('Cases'), selected: cases, onSelected: (v) => setState(() => cases = v), tooltip: 'Settings > Cases on the console'),
+        FilterChip(label: const Text('Cases'), selected: cases, onSelected: (v) => setState(() => cases = v), tooltip: 'Settings > Covers > Covers as cases on the console'),
         FilterChip(label: const Text('A folder open'), selected: folderOpen, onSelected: (v) => setState(() => folderOpen = v)),
         FilterChip(label: const Text('Pointer'), selected: showCursor, onSelected: (v) => setState(() => showCursor = v)),
       ],

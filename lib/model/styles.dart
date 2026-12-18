@@ -207,7 +207,7 @@ Future<List<StyleInfo>> loadCardStyles(CardFs fs, List<BuiltinStyle> builtins, {
   return out;
 }
 
-/// The styles L and R go through (and the one in use): their needs together decide what to download.
+/// The styles a stick pressed in goes through (and the one in use): their needs together decide what to download.
 ArtNeeds wantedArt(List<StyleInfo> styles, MenuConfig cfg) {
   final off = cfg.stylesOff;
   var needs = const ArtNeeds();
