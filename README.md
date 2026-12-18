@@ -115,7 +115,8 @@ flutter test
 ```
 
 The layout editor's JavaScript engine is `native/` (QuickJS-ng, the copy nx2-flow's menu builds, and `nxjs.c`), built
-with the program as `nxjs.dll` (`libnxjs.so` on Linux, in `lib/`). Without it the editor still draws a style, with its
+with the program as `nxjs.dll` (`libnxjs.so` on Linux, in `lib/`; on macOS the `build` workflow puts `libnxjs.dylib` in the
+.app's `Contents/Frameworks/`). Without it the editor still draws a style, with its
 games in a plain row. `flutter test` finds it through `NXJS_LIB` (the tests of it are skipped without it), and
 `flutter test tool/editor_shots_test.dart` draws every built-in beside the menu's own picture of it, in `tool/shots/editor/`.
 

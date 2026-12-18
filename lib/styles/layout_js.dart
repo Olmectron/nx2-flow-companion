@@ -38,6 +38,7 @@ _Lib? _open() {
     if (Platform.environment['NXJS_LIB'] case final p? when p.isNotEmpty) p,
     '${File(Platform.resolvedExecutable).parent.path}${Platform.pathSeparator}$name',
     if (!Platform.isWindows) '${File(Platform.resolvedExecutable).parent.path}/lib/$name',
+    if (Platform.isMacOS) '${File(Platform.resolvedExecutable).parent.parent.path}/Frameworks/$name', // (in the .app)
     name,
   ];
   for (final t in tries) {

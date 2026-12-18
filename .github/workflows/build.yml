@@ -76,6 +76,12 @@ jobs:
           APP="build/macos/Build/Products/Release/nx2_flow_companion.app"
           mv "$APP" "build/macos/Build/Products/Release/nx2-flow companion.app"
           APP="build/macos/Build/Products/Release/nx2-flow companion.app"
+          # (the layout editor's JavaScript engine: for both kinds of Mac, in the .app, then tried here)
+          cmake -S native -B build/nxjs -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=10.14
+          cmake --build build/nxjs --config Release
+          cp build/nxjs/libnxjs.dylib "$APP/Contents/Frameworks/"
+          lipo -info "$APP/Contents/Frameworks/libnxjs.dylib"
+          NXJS_LIB="$PWD/$APP/Contents/Frameworks/libnxjs.dylib" flutter test --run-skipped test/layout_js_test.dart
           # (signed for this computer only: unsigned apps from the internet are opened with right-click, Open)
           codesign --force --deep --sign - "$APP"
           ditto -c -k --keepParent "$APP" dist/nx2-flow-companion-macos.zip
