@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:http/http.dart' as http;
 
 class SgdbException implements Exception {
@@ -151,7 +152,21 @@ class Sgdb {
   }
 }
 
-List<String> _gameTdbRegions(String code) => switch (code.isEmpty ? ' ' : code[code.length - 1]) {
+List<String> _gameTdbRegions(String code) => code.length == 6
+    // (a Wii or GameCube disc's, RMCE01: its fourth letter is its region; a European one's art is under its language, else EN)
+    ? switch (code[3]) {
+        'J' => ['JA', 'US', 'EN'],
+        'K' || 'Q' || 'T' => ['KO', 'US', 'EN'],
+        'D' => ['DE', 'EN', 'US'],
+        'F' => ['FR', 'EN', 'US'],
+        'S' => ['ES', 'EN', 'US'],
+        'I' => ['IT', 'EN', 'US'],
+        'H' => ['NL', 'EN', 'US'],
+        'U' => ['AU', 'EN', 'US'],
+        'P' || 'X' || 'Y' || 'Z' || 'L' || 'M' => ['EN', 'US', 'JA'],
+        _ => ['US', 'EN', 'JA'],
+      }
+    : switch (code.isEmpty ? ' ' : code[code.length - 1]) {
   'J' => ['JA', 'US', 'EN'],
   'P' || 'X' || 'Y' || 'Z' || 'D' || 'F' || 'S' || 'I' => ['EN', 'US', 'JA'],
   'K' => ['KO', 'US', 'EN'],
@@ -160,14 +175,83 @@ List<String> _gameTdbRegions(String code) => switch (code.isEmpty ? ' ' : code[c
 
 /// The first of GameTDB's pictures there is for a code: each kind (its folder on the site) in each of the code's regions.
 Future<Uint8List?> _gameTdb(http.Client client, String site, List<String> kinds, String code) async {
-  final ext = site == 'switch' || site == '3ds' ? 'jpg' : 'png'; // (the Switch's and the 3DS's art is JPEG; the Wii's (GameCube's too) PNG)
+  // (the Switch's and the 3DS's art is JPEG; the Wii's (GameCube's too) PNG. A site not known here, one a plugin names: both,
+  // the likelier first)
+  final exts = site == 'switch' || site == '3ds' ? ['jpg', 'png'] : ['png', 'jpg'];
   for (final kind in kinds) {
     for (final r in _gameTdbRegions(code)) {
-      final res = await client.get(Uri.parse('https://art.gametdb.com/$site/$kind/$r/$code.$ext'));
-      if (res.statusCode == 200 && res.bodyBytes.length > 1000) return res.bodyBytes;
+      for (final ext in exts) {
+        final res = await client.get(Uri.parse('https://art.gametdb.com/$site/$kind/$r/$code.$ext'));
+        if (res.statusCode == 200 && res.bodyBytes.length > 1000) return res.bodyBytes;
+      }
     }
   }
   return null;
+}
+
+/// A name as GameTDB's lists are matched by it: its letters and digits, in lower case (as the menu's NameKey).
+String gameTdbNameKey(String name) => name
+    .replaceAll('&amp;', '&')
+    .replaceAll('&quot;', '"')
+    .replaceAll('&apos;', "'")
+    .replaceAll('&#39;', "'")
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .toLowerCase()
+    .replaceAll(RegExp(r'[^a-z0-9]'), '');
+
+/// GameTDB's list of a site's games (its `<site>tdb.zip`'s XML) made a map from each name's key to its codes.
+Map<String, List<String>> gameTdbNames(String xml) {
+  final out = <String, List<String>>{};
+  for (final m in RegExp(r'<game\b([^>]*)>(.*?)</game>', dotAll: true).allMatches(xml)) {
+    final body = m.group(2)!;
+    final id = RegExp(r'<id>([A-Za-z0-9]{1,16})</id>').firstMatch(body)?.group(1);
+    if (id == null) continue;
+    final keys = <String>{};
+    final named = RegExp(r'name="([^"]*)"').firstMatch(m.group(1)!);
+    if (named != null) keys.add(gameTdbNameKey(named.group(1)!));
+    for (final t in RegExp(r'<title>(.*?)</title>', dotAll: true).allMatches(body)) {
+      keys.add(gameTdbNameKey(t.group(1)!));
+    }
+    for (final k in keys) {
+      if (k.isEmpty) continue;
+      final codes = out.putIfAbsent(k, () => []);
+      if (!codes.contains(id)) codes.add(id);
+    }
+  }
+  return out;
+}
+
+/// Of several codes for one name: one for every region first (its last letter A), then the US's, then Europe's (as the menu).
+List<String> gameTdbRank(List<String> codes) {
+  int rank(String c) => switch (c.isEmpty ? ' ' : c[c.length - 1]) { 'A' => 0, 'E' => 1, 'P' => 2, _ => 3 };
+  return [...codes]..sort((a, b) => rank(a).compareTo(rank(b)));
+}
+
+final Map<String, Future<Map<String, List<String>>>> _gameTdbLists = {};
+
+/// The code GameTDB files a game under, found by its name in the site's list (downloaded once a run); '' when not found.
+Future<String> gameTdbCodeByName(http.Client client, String site, String name) async {
+  final key = gameTdbNameKey(name);
+  if (key.isEmpty || site.isEmpty) return '';
+  final list = _gameTdbLists[site] ??= () async {
+    final res = await client.get(Uri.parse('https://www.gametdb.com/${site}tdb.zip?LANG=EN'));
+    if (res.statusCode != 200) return <String, List<String>>{};
+    final zip = ZipDecoder().decodeBytes(res.bodyBytes);
+    for (final f in zip.files) {
+      if (f.isFile && f.name.toLowerCase().endsWith('.xml')) {
+        return gameTdbNames(utf8.decode(f.content as List<int>, allowMalformed: true));
+      }
+    }
+    return <String, List<String>>{};
+  }();
+  try {
+    final codes = (await list)[key];
+    return codes == null || codes.isEmpty ? '' : gameTdbRank(codes).first;
+  } catch (_) {
+    _gameTdbLists.remove(site); // (tried again next time)
+    return '';
+  }
 }
 
 /// GameTDB's real case wraps, by the code a game's cover is filed under (covers/ids.txt, or a plugin's game's disc).

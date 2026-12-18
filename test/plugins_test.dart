@@ -10,6 +10,7 @@ import 'package:nx2_flow_companion/card/local_fs.dart';
 import 'package:nx2_flow_companion/model/art.dart';
 import 'package:nx2_flow_companion/model/library.dart';
 import 'package:nx2_flow_companion/model/plugins.dart';
+import 'package:nx2_flow_companion/sgdb/sgdb.dart';
 
 Uint8List header(String code, String title, {bool wii = true, bool magic = true}) {
   final h = Uint8List(0x440);
@@ -94,6 +95,81 @@ covers = wii
       expect(g.form, GameForm.plugin);
       expect(g.isGame, true);
     }
+  });
+
+  // A 3DS cartridge dump (NCSD, its first partition an NCCH) and a CIA (an update's, its content encrypted).
+  Uint8List ncsd(String product, int titleId) {
+    final f = Uint8List(0x4000 + 0x200);
+    f.setAll(0x100, 'NCSD'.codeUnits);
+    f[0x120] = 0x20; // (partition 0 at 0x20 units: 0x4000)
+    f.setAll(0x4000 + 0x100, 'NCCH'.codeUnits);
+    for (var k = 0; k < 8; k++) {
+      f[0x4000 + 0x118 + k] = (titleId >> (8 * k)) & 0xFF;
+    }
+    f.setAll(0x4000 + 0x150, product.codeUnits);
+    return f;
+  }
+
+  Uint8List cia(int titleId) {
+    int align(int x) => (x + 63) & ~63;
+    const certSize = 0xA00, ticketSize = 0x350, tmdSize = 0xB34;
+    final cert = align(0x2020), ticket = align(cert + certSize), tmd = align(ticket + ticketSize);
+    final f = Uint8List(align(tmd + tmdSize) + 0x200);
+    f.buffer.asByteData()
+      ..setUint32(0, 0x2020, Endian.little)
+      ..setUint32(8, certSize, Endian.little)
+      ..setUint32(0xC, ticketSize, Endian.little)
+      ..setUint32(0x10, tmdSize, Endian.little)
+      ..setUint32(tmd, 0x10004) // (RSA-2048: 0x100 + 0x3C of signature)
+      ..setUint32(tmd + 4 + 0x13C + 0x4C, titleId >> 32)
+      ..setUint32(tmd + 4 + 0x13C + 0x4C + 4, titleId & 0xFFFFFFFF);
+    f[tmd + 4 + 0x13C + 0xC4 + 0x900 + 7] = 1; // (its content encrypted)
+    return f;
+  }
+
+  test('3DS games: their codes, an update not listed, folders_from as the menu reads it', () async {
+    put('/nx2-flow/plugins/3ds.ini', '''[PLUGIN]
+name = Nintendo 3DS
+folders = /3ds-roms
+folders_from = /3ds-roms/folders.txt|folder
+extensions = 3ds|cci|cia
+read = 3ds
+covers = 3ds
+'''.codeUnits);
+    put('/3ds-roms/folders.txt', 'folder = /more\nfolder = sdmc:/even more\nother = /not this\n'.codeUnits);
+    put('/3ds-roms/One Game (USA).3ds', ncsd('CTR-P-ABCE', 0x0004000000123400));
+    put('/more/Update.cia', cia(0x0004000E00123400));
+    put('/even more/Locked.cia', cia(0x0004000000555500)..[0] = 0x20);
+    final p = (await loadPlugins(fs)).firstWhere((p) => p.id == '3ds');
+    expect(p.folders, ['/3ds-roms', '/more', '/even more']);
+    final games = (await scanPluginGames(fs)).where((g) => g.plugin == '3ds').toList();
+    final by = {for (final g in games) cardName(g.path): g};
+    expect(by.keys.toSet(), {'One Game (USA).3ds', 'Locked.cia'});
+    expect(by['One Game (USA).3ds']!.coverCode, 'ABCE');
+    expect(by['One Game (USA).3ds']!.coverSite, '3ds');
+    expect(by['Locked.cia']!.coverCode, ''); // (encrypted: looked up by its name)
+    expect(by['Locked.cia']!.coverSite, '3ds');
+    expect(by['Locked.cia']!.pluginKey, 'plugin/3ds/Locked.cia');
+  });
+
+  test('a code kept for a plugin game in ids.txt goes before its file\'s', () async {
+    put('/nx2-flow/covers/ids.txt', 'plugin/dolphin/b.wbfs = RBBP01\n'.codeUnits);
+    final games = await scanPluginGames(fs);
+    final art = await ArtIndex.read(fs, const []);
+    final wbfs = games.firstWhere((g) => cardName(g.path) == 'b.wbfs');
+    final plain = games.firstWhere((g) => cardName(g.path) == 'Plain (USA).iso');
+    expect(art.codeOf(wbfs), 'RBBP01');
+    expect(art.codeOf(plain), 'RAAE01');
+  });
+
+  test('GameTDB\'s list: codes by name, every region\'s first', () {
+    const xml = '<datafile><game name="A Game &amp; More"><id>ABCP</id><title>A Game &amp; More</title></game>'
+        '<game name="A Game &amp; More"><id>ABCA</id><title>A Game and More</title></game>'
+        '<game name="Other"><id>OTHE</id></game></datafile>';
+    final names = gameTdbNames(xml);
+    expect(gameTdbRank(names[gameTdbNameKey('A Game & More')]!), ['ABCA', 'ABCP']);
+    expect(names[gameTdbNameKey('A Game and More')], ['ABCA']);
+    expect(names[gameTdbNameKey('other')], ['OTHE']);
   });
 
   test('their covers are filed by code', () async {

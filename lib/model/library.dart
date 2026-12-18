@@ -44,6 +44,13 @@ class Game {
   String coverSite = '';
   bool get isPlugin => form == GameForm.plugin;
 
+  /// What a plugin's game is known by in covers/ids.txt, as the menu writes it (it has no title id):
+  /// `plugin/<plugin>/<file>`.
+  String get pluginKey {
+    final file = path.substring(path.lastIndexOf('/') + 1);
+    return 'plugin/$plugin/$file'.replaceAll(RegExp(r'[=\r\n#]'), '_');
+  }
+
   /// What its covers are filed under (the name of its cover's file in covers/): its title id, or a plugin's game's code.
   bool get hasArtId => hasId || coverCode.isNotEmpty;
   String get artId => hasId ? titleId : coverCode;

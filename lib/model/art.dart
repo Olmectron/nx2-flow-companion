@@ -68,8 +68,14 @@ class ArtIndex {
   List<String> _names(Game g) => [
     if (g.hasId) g.titleId,
     if (codes[g.titleId] != null) codes[g.titleId]!.toLowerCase(),
+    if (g.isPlugin && codes[g.pluginKey.toLowerCase()] != null) codes[g.pluginKey.toLowerCase()]!.toLowerCase(),
     if (g.coverCode.isNotEmpty) g.coverCode.toLowerCase(),
   ];
+
+  /// The GameTDB code a game's covers are filed under: one kept in ids.txt (typed, or found by its name), else a plugin's
+  /// game's own (its file's).
+  String codeOf(Game g) =>
+      (g.isPlugin ? codes[g.pluginKey.toLowerCase()] : codes[g.titleId]) ?? (g.isPlugin ? g.coverCode : '');
 
   bool hasWrap(Game g) => _names(g).any(wraps.contains);
   bool hasFront(Game g) => _names(g).any(fronts.contains) || hasWrap(g);

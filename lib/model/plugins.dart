@@ -53,16 +53,22 @@ Future<List<Plugin>> loadPlugins(CardFs fs) async {
     for (final f in _split(s['folders'] ?? '')) {
       if (seen.add(_cardPath(f).toLowerCase())) p.folders.add(_cardPath(f));
     }
-    // (the program's own list of folders: the keys of its settings file that start so and end in a number)
+    // (the program's own list of folders, as the menu reads it: every key of its settings file that is so, or starts so and
+    // ends in a number (Source0, roms_dir_2 after "_"), "Section/key" for one in a [Section], a key repeated each time.
+    // The card's folders: "sdmc:/..." or "/...")
     final from = _split(s['folders_from'] ?? '');
     if (from.length == 2) {
       final own = await fs.read(_cardPath(from[0]));
       if (own != null) {
-        parseSettings(utf8.decode(own, allowMalformed: true)).forEach((key, path) {
-          if (key.length <= from[1].length || !key.startsWith(from[1])) return;
-          if (!RegExp(r'^\d+$').hasMatch(key.substring(from[1].length))) return;
-          if (path.startsWith('sdmc:') && seen.add(_cardPath(path).toLowerCase())) p.folders.add(_cardPath(path));
-        });
+        for (final (key, path) in sectionedSettings(utf8.decode(own, allowMalformed: true))) {
+          if (key.length < from[1].length || !key.startsWith(from[1])) continue;
+          var rest = key.substring(from[1].length);
+          if (rest.startsWith('_')) rest = rest.substring(1);
+          if (!RegExp(r'^\d*$').hasMatch(rest)) continue;
+          if ((path.startsWith('sdmc:') || path.startsWith('/')) && seen.add(_cardPath(path).toLowerCase())) {
+            p.folders.add(_cardPath(path));
+          }
+        }
       }
     }
     for (final x in _split(s['extensions'] ?? '')) {
@@ -76,6 +82,77 @@ Future<List<Plugin>> loadPlugins(CardFs fs) async {
   }
   out.sort((a, b) => a.id.toLowerCase().compareTo(b.id.toLowerCase()));
   return out;
+}
+
+/// A settings file's lines in order, a key repeated each time it is: a key in a [Section] also as "Section/key".
+List<(String, String)> sectionedSettings(String text) {
+  final out = <(String, String)>[];
+  var section = '';
+  for (final raw in const LineSplitter().convert(text)) {
+    final line = raw.trim();
+    if (line.length >= 2 && line.startsWith('[') && line.endsWith(']')) {
+      section = line.substring(1, line.length - 1).trim();
+      continue;
+    }
+    final eq = line.indexOf('=');
+    if (line.isEmpty || line.startsWith('#') || line.startsWith(';') || eq < 0) continue;
+    final key = line.substring(0, eq).trim(), value = line.substring(eq + 1).trim();
+    out.add((key, value));
+    if (section.isNotEmpty) out.add(('$section/$key', value));
+  }
+  return out;
+}
+
+/// What a 3DS game's file tells plainly, encrypted or not: its product code's last part (CTR-P-XXXX: "XXXX", as GameTDB files
+/// it; empty when its header is encrypted, a CIA's content) and its title id (an update's starts 0004000E, a DLC's 0004008C).
+typedef Ctr = ({String code, int titleId});
+
+int _le32(Uint8List b, int at) => b[at] | b[at + 1] << 8 | b[at + 2] << 16 | b[at + 3] << 24;
+int _le64(Uint8List b, int at) => _le32(b, at) | _le32(b, at + 4) << 32;
+
+Ctr? _ncch(Uint8List h) {
+  if (h.length < 0x200 || ascii.decode(h.sublist(0x100, 0x104), allowInvalid: true) != 'NCCH') return null;
+  final product = StringBuffer();
+  for (var k = 0x150; k < 0x160 && h[k] != 0; k++) {
+    product.writeCharCode(h[k]);
+  }
+  final text = product.toString(), dash = text.lastIndexOf('-');
+  final code = dash >= 0 && text.length - dash - 1 == 4 ? text.substring(dash + 1) : '';
+  return (code: RegExp(r'^[A-Z0-9]{4}$').hasMatch(code) ? code : '', titleId: _le64(h, 0x118));
+}
+
+/// A 3DS game's code and title id (.3ds/.cci, .cxi, .cia); null when the file isn't one.
+Future<Ctr?> readCtr(CardFs fs, String path) async {
+  final head = await fs.readRange(path, 0, 0x200);
+  if (head == null || head.length < 0x200) return null;
+  final magic = ascii.decode(head.sublist(0x100, 0x104), allowInvalid: true);
+  if (magic == 'NCCH') return _ncch(head);
+  if (magic == 'NCSD') {
+    final n = await fs.readRange(path, _le32(head, 0x120) * 0x200, 0x200);
+    return n == null ? null : _ncch(n);
+  }
+  if (_le32(head, 0) == 0x2020) {
+    // (an installable: its sections one after the other, each on 64 bytes; its TMD's title id plain, its first content the
+    // program, whose header is read only when the content isn't encrypted)
+    int align(int x) => (x + 63) & ~63;
+    final cert = align(0x2020), ticket = align(cert + _le32(head, 8)), tmd = align(ticket + _le32(head, 0xC));
+    final content = align(tmd + _le32(head, 0x10));
+    final sig = await fs.readRange(path, tmd, 4);
+    if (sig == null || sig.length < 4) return null;
+    final type = _be32(sig, 0);
+    final sigSize = type == 0x10003 ? 0x200 + 0x3C : type == 0x10004 ? 0x100 + 0x3C : type == 0x10005 ? 0x3C + 0x40 : 0;
+    if (sigSize == 0) return null;
+    final at = tmd + 4 + sigSize;
+    final t = await fs.readRange(path, at + 0x4C, 8);
+    final rec = await fs.readRange(path, at + 0xC4 + 0x900, 8);
+    if (t == null || t.length < 8 || rec == null || rec.length < 8) return null;
+    final titleId = _be32(t, 0) << 32 | _be32(t, 4);
+    if ((rec[7] & 0x1) != 0) return (code: '', titleId: titleId); // (encrypted)
+    final n = await fs.readRange(path, content, 0x200);
+    final inner = n == null ? null : _ncch(n);
+    return (code: inner?.code ?? '', titleId: titleId);
+  }
+  return null;
 }
 
 /// What a GameCube or Wii disc's header tells: its code (as GameTDB files it), its title, and whether it is a Wii disc.
@@ -160,6 +237,17 @@ Future<List<Game>> scanPluginGames(CardFs fs, {void Function(String)? onStatus})
         final g = Game(path: path, form: GameForm.plugin, title: '', size: e.size)
           ..plugin = p.id
           ..pluginName = p.name;
+        if (p.read == '3ds' && const ['3ds', 'cci', 'cxi', 'cia'].contains(e.name.substring(dot + 1).toLowerCase())) {
+          try {
+            final c = await readCtr(fs, path);
+            if (c != null) {
+              // (an update's or a DLC's CIA isn't a game to start: not listed, as the menu doesn't)
+              final kind = c.titleId >> 32;
+              if (kind == 0x0004000E || kind == 0x0004008C) continue;
+              g.coverCode = c.code;
+            }
+          } catch (_) {}
+        }
         if (p.read == 'disc') {
           try {
             final d = await readDisc(fs, path);
@@ -171,7 +259,7 @@ Future<List<Game>> scanPluginGames(CardFs fs, {void Function(String)? onStatus})
           } catch (_) {}
         }
         if (g.title.isEmpty) g.title = titleFromFile(e.name);
-        if (g.coverCode.isNotEmpty) g.coverSite = p.covers;
+        g.coverSite = p.covers; // (a game whose code wasn't read: looked up there by its name)
         out.add(g);
       }
     }

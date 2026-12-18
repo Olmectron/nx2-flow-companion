@@ -1,6 +1,5 @@
 // One game's pictures, chosen by hand from SteamGridDB's.
 
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -50,7 +49,7 @@ class _ArtDialogState extends State<_ArtDialog> with SingleTickerProviderStateMi
     doFront = n.front;
     doIcon = n.icon;
     doBackgrounds = n.backgrounds.isNotEmpty;
-    code = TextEditingController(text: s.art?.codes[widget.game.titleId] ?? '');
+    code = TextEditingController(text: s.art?.codeOf(widget.game) ?? '');
     WidgetsBinding.instance.addPostFrameCallback((_) => _search(first: true));
   }
 
@@ -158,15 +157,11 @@ class _ArtDialogState extends State<_ArtDialog> with SingleTickerProviderStateMi
       if (picked != null) await s.setSgdbMatch(widget.game, picked!.id);
       // the GameTDB code, when it was given or changed: covers/ids.txt
       final newCode = code.text.trim().toUpperCase();
-      final oldCode = s.art?.codes[widget.game.titleId] ?? '';
-      if (widget.game.hasId && newCode != oldCode.toUpperCase() && s.fs != null) {
-        final raw = await s.fs!.read('$kCovers/ids.txt');
-        final ids = parseSettings(raw == null ? '' : utf8.decode(raw, allowMalformed: true));
-        ids.removeWhere((k, _) => k.toLowerCase() == widget.game.titleId);
-        if (newCode.isNotEmpty) ids[widget.game.titleId] = newCode;
-        await s.fs!.write('$kCovers/ids.txt', Uint8List.fromList(utf8.encode(writeSettings(ids))));
-        s.art?.codes.remove(widget.game.titleId);
-        if (newCode.isNotEmpty) s.art?.codes[widget.game.titleId] = newCode;
+      final oldCode = s.art?.codeOf(widget.game) ?? '';
+      if ((widget.game.hasId || widget.game.isPlugin) && newCode != oldCode.toUpperCase() && s.fs != null) {
+        // (a plugin's game: its file's code is its own; one typed over it is kept, an empty one goes back to its file's)
+        await s.keepCode(widget.game, newCode == widget.game.coverCode && widget.game.isPlugin ? '' : newCode);
+        if (widget.game.isPlugin && newCode.isNotEmpty) widget.game.coverCode = newCode;
       }
       final n = s.needs;
       choice.writeBackgrounds = doBackgrounds;
@@ -330,7 +325,7 @@ class _ArtDialogState extends State<_ArtDialog> with SingleTickerProviderStateMi
                       const SizedBox(height: 8),
                       TextField(
                         controller: code,
-                        enabled: g.hasId,
+                        enabled: g.hasId || (g.isPlugin && g.coverSite.isNotEmpty),
                         decoration: const InputDecoration(
                           labelText: 'GameTDB code (optional)',
                           helperText: 'A real case wrap from GameTDB, when it has one',

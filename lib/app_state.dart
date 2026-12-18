@@ -338,9 +338,35 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// Ties a game to a GameTDB code in covers/ids.txt (empty: the line taken out), by its title id or a plugin's game's key.
+  Future<void> keepCode(Game g, String code) async {
+    final f = fs;
+    if (f == null || (!g.hasId && !g.isPlugin)) return;
+    final key = g.isPlugin ? g.pluginKey : g.titleId;
+    final raw = await f.read('$kCovers/ids.txt');
+    final ids = parseSettings(raw == null ? '' : utf8.decode(raw, allowMalformed: true));
+    ids.removeWhere((k, _) => k.toLowerCase() == key.toLowerCase());
+    if (code.isNotEmpty) ids[key] = code.toUpperCase();
+    await f.write('$kCovers/ids.txt', Uint8List.fromList(utf8.encode(writeSettings(ids))));
+    art?.codes.remove(key.toLowerCase());
+    if (code.isNotEmpty) art?.codes[key.toLowerCase()] = code.toUpperCase();
+  }
+
   /// The game's pictures made of what was chosen and put in the queue. Returns what was done, in words.
   Future<List<String>> applyArt(Game g, ArtChoice c, ArtNeeds want) async {
     final done = <String>[];
+    if (g.isPlugin && g.coverSite.isNotEmpty) {
+      // (a plugin's game: the code kept for it in ids.txt, else its file's, else found by its name in GameTDB's list of its
+      // plugin's site, which is then kept in ids.txt as the menu keeps it)
+      var code = art?.codeOf(g) ?? g.coverCode;
+      if (code.isEmpty && c.gameTdb && g.title.isNotEmpty) {
+        try {
+          code = await gameTdbCodeByName(httpClient, g.coverSite, g.title);
+        } catch (_) {}
+        if (code.isNotEmpty) await keepCode(g, code);
+      }
+      if (code.isNotEmpty) g.coverCode = code;
+    }
     if (!g.hasArtId && (want.wrap || want.front || want.icon)) {
       // (covers and icons are filed by title id; backgrounds may go by name)
       want = ArtNeeds(backgrounds: want.backgrounds);
@@ -349,7 +375,7 @@ class AppState extends ChangeNotifier {
       // (a plugin's game shows its program's icon)
       want = ArtNeeds(wrap: want.wrap, front: want.front, backgrounds: want.backgrounds);
     }
-    // (GameTDB: by the code in ids.txt, on its Switch site; a plugin's game by its disc's code, on the plugin's site)
+    // (GameTDB: by the code in ids.txt, on its Switch site; a plugin's game by its code, on the plugin's site)
     final tdbCode = g.isPlugin ? g.coverCode : (art?.codes[g.titleId] ?? '');
     final tdbSite = g.isPlugin ? g.coverSite : 'switch';
     final tdb = c.gameTdb && tdbCode.isNotEmpty && tdbSite.isNotEmpty;
