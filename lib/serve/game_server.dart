@@ -22,6 +22,8 @@ import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 
+import 'listed_size.dart';
+
 const kServePort = 28380;
 const _open = 1, _read = 2, _list = 3;
 const _badRequest = 1, _notFound = 2, _readError = 3;
@@ -106,7 +108,7 @@ Uint8List listingOf(String folder) {
     if (e is Directory) {
       final parts = partNames(e.path);
       if (parts.isNotEmpty) {
-        final size = parts.fold<int>(0, (a, n) => a + File(p.join(e.path, n)).lengthSync());
+        final size = parts.fold<int>(0, (a, n) => a + listedSize(p.join(e.path, n)));
         lines.add('F $size $name');
       } else {
         lines.add('D $name');
@@ -115,11 +117,11 @@ Uint8List listingOf(String folder) {
       final cut = _cutName.firstMatch(name);
       if (cut != null && cut.group(2) != '000') {
         if (cut.group(2) != '001') continue;
-        final size = cutPartsOf(p.join(folder, cut.group(1)!)).fold<int>(0, (a, f) => a + File(f).lengthSync());
+        final size = cutPartsOf(p.join(folder, cut.group(1)!)).fold<int>(0, (a, f) => a + listedSize(f));
         lines.add('F $size ${cut.group(1)}');
         continue;
       }
-      lines.add('F ${e.lengthSync()} $name');
+      lines.add('F ${listedSize(e.path)} $name');
     }
   }
   return lines.isEmpty ? Uint8List(0) : utf8.encode('${lines.join('\n')}\n');
