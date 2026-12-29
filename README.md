@@ -71,7 +71,8 @@ needs internet access:
   over the local network, for nx2-flow's "Games from: PC": the games stay on the computer and are read from it as they play.
   NSP, XCI and NUP files as they are with the game loader (0.7.0, with nx2-flow 0.8.0); game folders through LayeredFS too, which
   needs the nx2 fork's kaiHEN files; see
-  [Games from a PC](https://github.com/Olmectron/nx2-flow/blob/main/docs/wiki/Games-from-a-PC.md). A network cable is
+  [Games from a PC](https://github.com/Olmectron/nx2-flow/blob/main/docs/wiki/Games-from-a-PC.md).
+  Block compressed NSZ and XCZ files too, unpacked as they are read. A network cable is
   advised; Wi-Fi works, with the risks the page tells of. The server only reads, only under that folder, and only answers addresses of a local
   network. For a cable that goes straight from the computer to the console, the page also runs a network of the two
   alone (the console's address and its connection test, answered by the computer), which never shares the internet

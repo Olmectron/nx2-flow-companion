@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
+import '../serve/block_image.dart';
 import '../serve/game_server.dart';
 import '../serve/serving.dart';
 import 'scope.dart';
@@ -127,8 +128,8 @@ class _ServePageState extends State<ServePage> {
             const SizedBox(height: 4),
             Text(
               'Serves a folder of games to a console on the same local network; in nx2-flow, Settings > USB drive and PC > Games from: PC '
-              'lists them. With the game loader an .nsp, .xci or .nup plays as it is, read from here, and so does a game '
-              'folder. With LayeredFS a game has to be a folder (exefs/ and romfs.bin: what Unpack (LayeredFS) writes to a '
+              'lists them. With the game loader an .nsp, .xci or .nup plays as it is, read from here, and so do a block '
+              'compressed .nsz or .xcz and a game folder. With LayeredFS a game has to be a folder (exefs/ and romfs.bin: what Unpack (LayeredFS) writes to a '
               'folder of this computer) and the console needs the nx2 fork of kaiHEN that reads an image from the network. '
               'Experimental.',
               style: t.textTheme.bodyMedium,
@@ -170,7 +171,7 @@ class _ServePageState extends State<ServePage> {
                             controller: folder,
                             enabled: !locked,
                             decoration: const InputDecoration(
-                              labelText: 'A folder with games in it (folders, NSP, XCI, NUP)',
+                              labelText: 'A folder with games in it (folders, NSP, XCI, NUP, NSZ, XCZ)',
                               border: OutlineInputBorder(),
                               isDense: true,
                             ),
@@ -192,12 +193,12 @@ class _ServePageState extends State<ServePage> {
                       Text('No folder chosen yet.', style: t.textTheme.bodyMedium)
                     else if (games!.isEmpty)
                       Text(
-                        'No games in it: a game is an .nsp, .xci or .nup file, or a folder with a romfs.bin (a file, or a folder of '
+                        'No games in it: a game is an .nsp, .xci, .nup, .nsz or .xcz file, or a folder with a romfs.bin (a file, or a folder of '
                         'parts 00, 01…) and its exefs/.',
                         style: t.textTheme.bodyMedium?.copyWith(color: t.colorScheme.error),
                       )
                     else ...[
-                      Text(games!.length == 1 ? '1 game' : '${games!.length} games', style: t.textTheme.titleSmall),
+                      Text(_count(games!.where((g) => g.not == null).length), style: t.textTheme.titleSmall),
                       const SizedBox(height: 4),
                       for (final g in games!.take(40))
                         Padding(
@@ -205,8 +206,9 @@ class _ServePageState extends State<ServePage> {
                           child: Text(
                             '${g.title}  ·  ${g.file.isEmpty ? '' : '${g.addOn ? '${g.file}, an update or DLC' : g.file}  ·  '}'
                             '${humanSize(g.imageSize)}${g.parts > 1 ? ' in ${g.parts} parts' : ''}  ·  ${g.path}'
+                            '${g.not == null ? '' : '  ·  ${_whyNot(g.not!)}'}'
                             '${g.hasCode ? '' : '  ·  no exefs/ beside it: nx2-flow takes it from the game\'s folder on the card'}',
-                            style: t.textTheme.bodyMedium?.copyWith(color: g.hasCode ? null : t.colorScheme.error),
+                            style: t.textTheme.bodyMedium?.copyWith(color: g.hasCode && g.not == null ? null : t.colorScheme.error),
                           ),
                         ),
                       if (games!.length > 40) Text('… and ${games!.length - 40} more', style: t.textTheme.bodySmall),
@@ -446,6 +448,12 @@ class _ServePageState extends State<ServePage> {
     );
   }
 }
+
+String _whyNot(NotInBlocks not) => not.solid
+    ? 'not served: must be block compressed'
+    : 'not served: $not';
+
+String _count(int games) => games == 1 ? '1 game' : '$games games';
 
 Future<bool> _sure(BuildContext context, String text) async {
   final yes = await showDialog<bool>(
