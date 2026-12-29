@@ -1,6 +1,7 @@
 // nx2-flow companion: sends the menu its pictures, styles and settings from a computer, by the
 // SD card put in this computer or over FTP, so that the console itself never needs internet.
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -27,6 +28,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final state = await AppState.create();
   runApp(CompanionApp(state: state));
+  unawaited(state.serveByItself());
 }
 
 class CompanionApp extends StatelessWidget {

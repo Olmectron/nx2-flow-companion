@@ -85,6 +85,39 @@ class AppState extends ChangeNotifier {
   final GameServing serving = GameServing();
   final LoneNetworking network = LoneNetworking();
 
+  bool get autoServe => prefs.get('autoServe', false);
+
+  Future<void> serveByItself({
+    Duration patience = const Duration(minutes: 3),
+    Duration grace = const Duration(seconds: 20),
+    Duration every = const Duration(seconds: 2),
+  }) async {
+    final folder = prefs.get('serveFolder', '');
+    final adapters = prefs.get<List<dynamic>>('serveAdapters', const []).whereType<String>().toList();
+    if (folder.isEmpty) return;
+    final waited = Stopwatch()..start();
+    var told = false;
+    while (autoServe && !serving.running && !serving.starting) {
+      if (told && serving.waiting == null) return;
+      final there = await Directory(folder).exists();
+      final (nets, all) = there ? netsAgain(await localNets(), adapters) : (const <LocalNet>[], false);
+      if (nets.isNotEmpty && (all || waited.elapsed >= grace)) {
+        await serving.start(folder, [for (final n in nets) n.address]);
+        return;
+      }
+      if (waited.elapsed >= patience) {
+        serving.gaveUp(
+          there ? 'auto serve: no network' : 'auto serve: $folder not found',
+        );
+        return;
+      }
+      serving.waitFor(there ? 'the network' : folder);
+      told = true;
+      await Future<void>.delayed(every);
+    }
+    serving.waitFor(null);
+  }
+
   // ---- the companion's own ----
 
   ThemeMode get themeMode => switch (prefs.get('theme', 'system')) {

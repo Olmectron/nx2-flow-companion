@@ -76,6 +76,7 @@ needs internet access:
   network. For a cable that goes straight from the computer to the console, the page also runs a network of the two
   alone (the console's address and its connection test, answered by the computer), which never shares the internet
   with the console; it only starts on an adapter whose address was set by hand and that has no gateway.
+  Companion settings (the gear) > Auto serve on start: serves them as the companion opens.
 - **Compress NUP**: repacks a NUP container on this computer as LZ4B (NUP codec 2: 64 KiB LZ4 blocks the game loader
   reads a piece at a time), as hellmew's `nup_compress_lz4b.py` does, without Python: ExeFS, small and incompressible
   files stay raw, extents shared by packages stay shared, and the new file is checked against every file's SHA-256.
