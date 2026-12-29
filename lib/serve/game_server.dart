@@ -22,6 +22,8 @@ import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 
+import 'block_image.dart';
+
 const kServePort = 28380;
 const _open = 1, _read = 2, _list = 3;
 const _badRequest = 1, _notFound = 2, _readError = 3;
@@ -73,6 +75,7 @@ String? resolveServed(String root, List<int> path) {
   }
   if (names.isEmpty) return root;
   var full = p.joinAll([root, ...names]);
+  if (!_isThere(full)) full = _packedOf(full) ?? full;
   try {
     // (a link in the folder may not lead out of it; what isn't there is told of as not found by who opens it)
     if (FileSystemEntity.typeSync(full, followLinks: false) != FileSystemEntityType.notFound) {
@@ -84,7 +87,7 @@ String? resolveServed(String root, List<int> path) {
   return p.isWithin(root, full) ? full : null;
 }
 
-final _cutName = RegExp(r'^(.+\.(?:nsp|xci|nup))\.(\d{3})$', caseSensitive: false);
+final _cutName = RegExp(r'^(.+\.(?:nsp|xci|nup|nsz|xcz))\.(\d{3})$', caseSensitive: false);
 
 /// The parts of a game's file cut for a FAT32 drive (Game.nsp.001, .002, ...), given the whole file's path: read and listed
 /// as the one file.
@@ -96,10 +99,73 @@ List<String> cutPartsOf(String whole) {
   return parts;
 }
 
+final _packed = RegExp(r'\.(nsz|xcz)$', caseSensitive: false);
+final _unpacked = RegExp(r'\.(nsp|xci)$', caseSensitive: false);
+
+String _unpackedName(String name) {
+  final last = name[name.length - 1], card = name[name.length - 3].toLowerCase() == 'x';
+  return name.substring(0, name.length - 1) + (last == 'Z' ? (card ? 'I' : 'P') : (card ? 'i' : 'p'));
+}
+
+bool _isThere(String path) =>
+    FileSystemEntity.typeSync(path) != FileSystemEntityType.notFound || cutPartsOf(path).isNotEmpty;
+
+String? _packedOf(String path) {
+  if (!_unpacked.hasMatch(path)) return null;
+  final last = path[path.length - 1];
+  final other = path.substring(0, path.length - 1) + (last == last.toUpperCase() ? 'Z' : 'z');
+  return _isThere(other) && _layoutAt(other).$1 != null ? other : null;
+}
+
+final _layouts = <String, ((int, int), int, BlockLayout?, NotInBlocks?)>{};
+
+(BlockLayout?, NotInBlocks?) _layoutAt(String path, {ServedImage? opened}) {
+  ServedImage? file = opened;
+  try {
+    var size = 0, time = 0;
+    for (final f in _filesAt(path)) {
+      final now = File(f).statSync();
+      size += now.size;
+      time = max(time, now.modified.microsecondsSinceEpoch);
+    }
+    final had = _layouts[path];
+    if (had != null && had.$1 == (size, time) && (file == null || had.$2 == file.size)) return (had.$3, had.$4);
+    file ??= ServedImage(path);
+    BlockLayout? layout;
+    NotInBlocks? why;
+    try {
+      layout = BlockLayout.of(file);
+    } on NotInBlocks catch (e) {
+      why = e;
+    }
+    _layouts[path] = ((size, time), file.size, layout, why);
+    return (layout, why);
+  } on FileSystemException {
+    return (null, const NotInBlocks('can\'t be read'));
+  } finally {
+    if (opened == null) file?.close();
+  }
+}
+
+ServedImage openServed(String path) {
+  final file = ServedImage(path);
+  final layout = _packed.hasMatch(path) ? _layoutAt(path, opened: file).$1 : null;
+  return layout == null ? file : BlockImage(file, layout);
+}
+
 /// A folder's entries as the reply to List has them.
 Uint8List listingOf(String folder) {
   final lines = <String>[];
   final entries = Directory(folder).listSync(followLinks: true)..sort((a, b) => a.path.compareTo(b.path));
+  void file(String name, int size) {
+    final layout = _packed.hasMatch(name) ? _layoutAt(p.join(folder, name)).$1 : null;
+    if (layout == null) {
+      lines.add('F $size $name');
+    } else if (!_isThere(p.join(folder, _unpackedName(name)))) {
+      lines.add('F ${layout.size} ${_unpackedName(name)}');
+    }
+  }
+
   for (final e in entries) {
     final name = p.basename(e.path);
     if (name.contains('\n')) continue;
@@ -107,7 +173,7 @@ Uint8List listingOf(String folder) {
       final parts = partNames(e.path);
       if (parts.isNotEmpty) {
         final size = parts.fold<int>(0, (a, n) => a + File(p.join(e.path, n)).lengthSync());
-        lines.add('F $size $name');
+        file(name, size);
       } else {
         lines.add('D $name');
       }
@@ -116,23 +182,25 @@ Uint8List listingOf(String folder) {
       if (cut != null && cut.group(2) != '000') {
         if (cut.group(2) != '001') continue;
         final size = cutPartsOf(p.join(folder, cut.group(1)!)).fold<int>(0, (a, f) => a + File(f).lengthSync());
-        lines.add('F $size ${cut.group(1)}');
+        file(cut.group(1)!, size);
         continue;
       }
-      lines.add('F ${e.lengthSync()} $name');
+      file(name, e.lengthSync());
     }
   }
   return lines.isEmpty ? Uint8List(0) : utf8.encode('${lines.join('\n')}\n');
 }
 
+List<String> _filesAt(String path) {
+  if (Directory(path).existsSync()) return [for (final n in partNames(path)) p.join(path, n)];
+  final cut = File(path).existsSync() ? const <String>[] : cutPartsOf(path);
+  return cut.isEmpty ? [path] : cut;
+}
+
 /// A file, or a folder of parts read as one file.
 class ServedImage {
   ServedImage(String path) {
-    var paths = Directory(path).existsSync() ? [for (final n in partNames(path)) p.join(path, n)] : [path];
-    if (paths.length == 1 && paths[0] == path && !File(path).existsSync()) {
-      final cut = cutPartsOf(path);
-      if (cut.isNotEmpty) paths = cut;
-    }
+    final paths = _filesAt(path);
     if (paths.isEmpty) throw FileSystemException('no parts in it', path);
     try {
       for (final f in paths) {
@@ -144,12 +212,13 @@ class ServedImage {
       close();
       rethrow;
     }
-    size = _sizes.fold(0, (a, b) => a + b);
+    _size = _sizes.fold(0, (a, b) => a + b);
   }
 
   final _files = <RandomAccessFile>[];
   final _sizes = <int>[];
-  late final int size;
+  late final int _size;
+  int get size => _size;
 
   /// [count] bytes at [offset] into [out] from [at] on. False when the file gave fewer.
   bool readInto(Uint8List out, int at, int offset, int count) {
@@ -253,6 +322,7 @@ class GameServer {
   /// Listens on each of [addresses] (this computer's, on the networks the console may be on). What could not be listened
   /// on is said; an error only when none could.
   Future<void> start(List<String> addresses) async {
+    findServedGames(root);
     Object? last;
     for (final a in addresses) {
       final address = InternetAddress(a);
@@ -372,7 +442,7 @@ class GameServer {
             image?.close();
             image = null;
             try {
-              image = ServedImage(full);
+              image = openServed(full);
               mine.name = said;
               _say('$peer: opened $said (${image.size} bytes)');
               await reply(0, image.size);
@@ -430,9 +500,11 @@ class GameServer {
 /// parts) and its exefs/ beside it, or a game's own file (.nsp, .xci or .nup: one file, or a folder of that name with the
 /// parts 00, 01, ...), a few folders down at most.
 class ServedGame {
-  ServedGame(this.path, this.title, this.imageSize, this.parts, this.hasCode, {this.file = '', this.addOn = false});
+  ServedGame(this.path, this.title, this.imageSize, this.parts, this.hasCode, {this.file = '', this.addOn = false, this.not});
 
-  /// What kind of file it is ("NSP", "XCI", "NUP"). Empty: a game folder.
+  final NotInBlocks? not;
+
+  /// What kind of file it is ("NSP", "XCI", "NUP", "NSZ", "XCZ"). Empty: a game folder.
   final String file;
 
   /// A file whose name says it is an update or a DLC: it goes with a game, and isn't one.
@@ -448,22 +520,23 @@ class ServedGame {
   final bool hasCode;
 }
 
-final _gameFile = RegExp(r'\.(nsp|xci|nup)$', caseSensitive: false);
+final _gameFile = RegExp(r'\.(nsp|xci|nup|nsz|xcz)$', caseSensitive: false);
 final _titleInName = RegExp(r'[\[(]([0-9A-Fa-f]{16})[\])]');
 
 /// A game's own file told by its name and its size, or null when it isn't one.
-ServedGame? _servedFile(String under, int size, int parts) {
-  final name = p.posix.basename(under), kind = _gameFile.firstMatch(name);
-  if (kind == null || name.startsWith('.')) return null;
+ServedGame? _servedFile(String under, int size, int parts, {String? kind, NotInBlocks? not}) {
+  final name = p.posix.basename(under), end = _gameFile.firstMatch(name);
+  if (end == null || name.startsWith('.')) return null;
   final id = _titleInName.firstMatch(name)?.group(1);
   return ServedGame(
     under,
-    name.substring(0, kind.start),
+    name.substring(0, end.start),
     size,
     parts,
     true,
-    file: kind.group(1)!.toUpperCase(),
+    file: (kind ?? end.group(1)!).toUpperCase(),
     addOn: id != null && !id.endsWith('000'),
+    not: not,
   );
 }
 
@@ -474,6 +547,15 @@ Future<List<ServedGame>> findServedGamesApart(String folder) => Isolate.run(() =
 /// The games under [folder] (work for an isolate: it reads the disk).
 List<ServedGame> findServedGames(String folder) {
   final found = <ServedGame>[];
+  ServedGame? own(String dir, String under, String name, int size, int parts) {
+    if (!_packed.hasMatch(name)) return _servedFile('$under/$name', size, parts);
+    final (layout, why) = _layoutAt(p.join(dir, name));
+    if (layout == null) return _servedFile('$under/$name', size, parts, not: why);
+    final plain = _unpackedName(name);
+    if (_isThere(p.join(dir, plain))) return null;
+    return _servedFile('$under/$plain', layout.size, parts, kind: _packed.firstMatch(name)!.group(1));
+  }
+
   void look(String dir, String under, int depth) {
     if (found.length >= 300) return;
     final List<FileSystemEntity> list;
@@ -510,14 +592,14 @@ List<ServedGame> findServedGames(String folder) {
       if (cut?.group(2) == '001') {
         final parts = cutPartsOf(p.join(dir, cut!.group(1)!));
         final size = parts.fold<int>(0, (a, f) => a + File(f).lengthSync());
-        final game = _servedFile('$under/${cut.group(1)}', size, parts.length);
+        final game = own(dir, under, cut.group(1)!, size, parts.length);
         if (game != null) found.add(game);
       }
       if (!_gameFile.hasMatch(name)) continue;
       try {
         final parts = e is Directory ? partNames(e.path) : const <String>[];
         final size = e is File ? e.lengthSync() : parts.fold<int>(0, (a, n) => a + File(p.join(e.path, n)).lengthSync());
-        final game = size > 0 ? _servedFile('$under/$name', size, e is File ? 1 : parts.length) : null;
+        final game = size > 0 ? own(dir, under, name, size, e is File ? 1 : parts.length) : null;
         if (game != null) found.add(game);
       } on FileSystemException {
         continue;

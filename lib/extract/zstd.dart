@@ -381,13 +381,23 @@ final _ofDefault = _Fse.build(const [
 /// given is only good until it returns.
 Future<void> zstdDecode(int size, Uint8List Function(int at, int n) read, Future<void> Function(Uint8List) emit) async {
   try {
-    await _decode(size, read, emit);
+    for (final b in _decode(size, read)) {
+      await emit(b);
+    }
   } on RangeError {
     throw ZstdError('damaged'); // (a length that isn't one)
   }
 }
 
-Future<void> _decode(int size, Uint8List Function(int at, int n) read, Future<void> Function(Uint8List) emit) async {
+void zstdDecodeNow(int size, Uint8List Function(int at, int n) read, void Function(Uint8List) emit) {
+  try {
+    _decode(size, read).forEach(emit);
+  } on RangeError {
+    throw ZstdError('damaged');
+  }
+}
+
+Iterable<Uint8List> _decode(int size, Uint8List Function(int at, int n) read) sync* {
   // the input, a megabyte at a time
   var buf = Uint8List(0), bufAt = 0, at = 0;
   Uint8List take(int n) {
@@ -445,18 +455,16 @@ Future<void> _decode(int size, Uint8List Function(int at, int n) read, Future<vo
     _Huff? huff;
     _Fse? ll, ml, of;
     final rep = <int>[1, 4, 8];
-    Future<void> flush() async {
-      if (op > given) await emit(Uint8List.sublistView(out, given, op));
-      given = op;
-    }
-
     for (var last = false; !last;) {
-      if (op - given >= 1 << 20) await flush();
+      if (op - given >= 1 << 20) {
+        yield Uint8List.sublistView(out, given, op);
+        given = op;
+      }
       if (op + _maxBlock > out.length && out.length < room) {
         out = Uint8List(min(room, out.length * 2))..setRange(0, op, out);
       }
       if (op + _maxBlock > out.length) {
-        await flush();
+        if (op > given) yield Uint8List.sublistView(out, given, op);
         final keep = min(window, op);
         out.setRange(0, keep, out, op - keep);
         op = given = keep;
@@ -619,7 +627,7 @@ Future<void> _decode(int size, Uint8List Function(int at, int n) read, Future<vo
       out.setRange(op, op + rest, literals, lit);
       op += rest;
     }
-    await flush();
+    if (op > given) yield Uint8List.sublistView(out, given, op);
     if (fhd & 4 != 0) take(4); // (its checksum: the caller checks the file's own SHA-256)
   }
 }
