@@ -1,10 +1,11 @@
-// Games played on the console from a folder of this computer, over the local network (experimental): the server that
+// Games played on the console from folders of this computer, over the local network (experimental): the server that
 // nx2-flow's "Games from: PC" reads, and a network of the console and this computer alone for a cable between the two.
 
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
 
 import '../serve/game_server.dart';
 import '../serve/serving.dart';
@@ -17,11 +18,13 @@ class ServePage extends StatefulWidget {
 }
 
 class _ServePageState extends State<ServePage> {
-  final folder = TextEditingController();
+  List<String> folders = [];
+  bool nested = true;
   List<LocalNet> nets = [];
   final ticked = <String>{};
   bool chose = false; // (the networks were ticked by hand: they aren't ticked again as they are looked for)
   List<ServedGame>? games;
+  Set<String> missing = {};
   bool looking = false;
   String? lone;
   bool _began = false;
@@ -32,7 +35,8 @@ class _ServePageState extends State<ServePage> {
     if (_began) return;
     _began = true;
     final s = AppScope.read(context);
-    folder.text = s.serving.running ? s.serving.folder : s.prefs.get('serveFolder', '');
+    folders = s.serving.running ? s.serving.folders : s.serveFolders;
+    nested = s.serving.running ? s.serving.nested : s.serveNested;
     lone = s.prefs.get('loneAddress', '');
     if (s.serving.running) {
       ticked.addAll(s.serving.listening);
@@ -40,12 +44,6 @@ class _ServePageState extends State<ServePage> {
     }
     _findNets();
     _findGames();
-  }
-
-  @override
-  void dispose() {
-    folder.dispose();
-    super.dispose();
   }
 
   Future<void> _findNets() async {
@@ -66,17 +64,28 @@ class _ServePageState extends State<ServePage> {
   }
 
   Future<void> _findGames() async {
-    final at = folder.text.trim();
-    if (at.isEmpty || !Directory(at).existsSync()) {
-      setState(() => games = null);
+    final at = folders, deep = nested;
+    if (at.isEmpty) {
+      setState(() {
+        games = null;
+        looking = false;
+      });
       return;
     }
     setState(() => looking = true);
+    final there = await Future.wait([for (final f in at) Directory(f).exists()]);
+    if (!mounted || !identical(folders, at) || nested != deep) return;
+    setState(() {
+      missing = {
+        for (final (k, f) in at.indexed)
+          if (!there[k]) f,
+      };
+    });
     List<ServedGame> found = [];
     try {
-      found = await findServedGamesApart(at);
+      found = await findServedGamesApart(at, nested: deep);
     } catch (_) {}
-    if (!mounted || folder.text.trim() != at) return;
+    if (!mounted || !identical(folders, at) || nested != deep) return;
     setState(() {
       games = found;
       looking = false;
@@ -84,17 +93,35 @@ class _ServePageState extends State<ServePage> {
   }
 
   Future<void> _choose() async {
-    final at = await getDirectoryPath(initialDirectory: Directory(folder.text).existsSync() ? folder.text : null);
-    if (at == null || !mounted) return;
-    folder.text = at;
-    await AppScope.read(context).prefs.set('serveFolder', at);
-    await _findGames();
+    final last = folders.lastOrNull;
+    final chosen = await getDirectoryPaths(initialDirectory: last != null && await Directory(last).exists() ? last : null);
+    if (!mounted) return;
+    final more = [
+      for (final f in chosen)
+        if (f != null && !folders.any((g) => p.equals(f, g))) f,
+    ];
+    if (more.isNotEmpty) await _keepFolders([...folders, ...more]);
+  }
+
+  Future<void> _keepFolders(List<String> now) async {
+    folders = now;
+    final looked = _findGames();
+    await AppScope.read(context).setServeFolders(now);
+    await looked;
+  }
+
+  Future<void> _setNested(bool on) async {
+    nested = on;
+    final looked = _findGames();
+    await AppScope.read(context).prefs.set('serveNested', on);
+    await looked;
   }
 
   Future<void> _start() async {
     final s = AppScope.read(context);
-    final at = folder.text.trim();
-    if (!Directory(at).existsSync()) {
+    final there = await Future.wait([for (final f in folders) Directory(f).exists()]);
+    if (!mounted) return;
+    if (!there.contains(true)) {
       toast(context, 'Choose the folder that has the games first', error: true);
       return;
     }
@@ -102,12 +129,13 @@ class _ServePageState extends State<ServePage> {
       toast(context, 'Tick the network the console is on', error: true);
       return;
     }
-    await s.prefs.set('serveFolder', at);
-    await s.serving.start(at, [
+    await s.serving.start(folders, [
       for (final n in nets)
         if (ticked.contains(n.address)) n.address,
-    ]);
-    if (mounted && s.serving.problem != null) toast(context, s.serving.problem!, error: true);
+    ], nested: nested);
+    if (!mounted) return;
+    if (s.serving.problem != null) toast(context, s.serving.problem!, error: true);
+    if (missing.isNotEmpty) await _findGames();
   }
 
   @override
@@ -126,7 +154,7 @@ class _ServePageState extends State<ServePage> {
             Text('Games on this computer, played on the console', style: t.textTheme.headlineSmall),
             const SizedBox(height: 4),
             Text(
-              'Serves a folder of games to a console on the same local network; in nx2-flow, Settings > USB drive and PC > Games from: PC '
+              'Serves folders of games to a console on the same local network. In nx2-flow, Settings > USB drive and PC > Games from: PC '
               'lists them. With the game loader an .nsp, .xci or .nup plays as it is, read from here, and so does a game '
               'folder. With LayeredFS a game has to be a folder (exefs/ and romfs.bin: what Unpack (LayeredFS) writes to a '
               'folder of this computer) and the console needs the nx2 fork of kaiHEN that reads an image from the network. '
@@ -148,7 +176,7 @@ class _ServePageState extends State<ServePage> {
                         'Use a network cable where you can: a game reads from this computer all the time it runs. '
                         'While one runs, don\'t stop serving, close the companion or unplug the cable: a read that gets '
                         'no answer in 10 seconds fails, and the game with it. This computer is kept awake while it serves. '
-                        'Anyone on the networks you tick can read the folder while it is served.',
+                        'Anyone on the networks you tick can read the folders while they are served.',
                         style: t.textTheme.bodyMedium?.copyWith(color: t.colorScheme.onSecondaryContainer),
                       ),
                     ),
@@ -156,34 +184,43 @@ class _ServePageState extends State<ServePage> {
                 ),
               ),
             ),
-            const SectionTitle('The folder'),
+            const SectionTitle('The folders'),
             Card.outlined(
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: folder,
-                            enabled: !locked,
-                            decoration: const InputDecoration(
-                              labelText: 'A folder with games in it (folders, NSP, XCI, NUP)',
-                              border: OutlineInputBorder(),
-                              isDense: true,
-                            ),
-                            onSubmitted: (_) => _findGames(),
-                          ),
+                    for (final (k, f) in folders.indexed)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        leading: const Icon(Icons.folder_outlined),
+                        title: Text(f, style: t.textTheme.bodyLarge),
+                        subtitle: missing.contains(f)
+                            ? Text('Not found', style: TextStyle(color: t.colorScheme.error))
+                            : looking || games == null
+                            ? null
+                            : Text(_count(games!.where((g) => g.folder == k).length)),
+                        trailing: IconButton(
+                          tooltip: 'Remove from the list',
+                          icon: const Icon(Icons.close),
+                          onPressed: locked ? null : () => _keepFolders([...folders]..removeAt(k)),
                         ),
-                        const SizedBox(width: 8),
-                        FilledButton.tonalIcon(
-                          onPressed: locked ? null : _choose,
-                          icon: const Icon(Icons.folder_open_outlined),
-                          label: const Text('Choose…'),
-                        ),
-                      ],
+                      ),
+                    if (folders.isNotEmpty) const SizedBox(height: 8),
+                    FilledButton.tonalIcon(
+                      onPressed: locked ? null : _choose,
+                      icon: const Icon(Icons.create_new_folder_outlined),
+                      label: const Text('Add a folder…'),
+                    ),
+                    const SizedBox(height: 4),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Look in subfolders'),
+                      subtitle: const Text('Up to four folders down'),
+                      value: nested,
+                      onChanged: locked ? null : _setNested,
                     ),
                     const SizedBox(height: 12),
                     if (looking)
@@ -192,12 +229,12 @@ class _ServePageState extends State<ServePage> {
                       Text('No folder chosen yet.', style: t.textTheme.bodyMedium)
                     else if (games!.isEmpty)
                       Text(
-                        'No games in it: a game is an .nsp, .xci or .nup file, or a folder with a romfs.bin (a file, or a folder of '
+                        'No games found: a game is an .nsp, .xci or .nup file, or a folder with a romfs.bin (a file, or a folder of '
                         'parts 00, 01…) and its exefs/.',
                         style: t.textTheme.bodyMedium?.copyWith(color: t.colorScheme.error),
                       )
                     else ...[
-                      Text(games!.length == 1 ? '1 game' : '${games!.length} games', style: t.textTheme.titleSmall),
+                      Text(_count(games!.length), style: t.textTheme.titleSmall),
                       const SizedBox(height: 4),
                       for (final g in games!.take(40))
                         Padding(
@@ -446,6 +483,8 @@ class _ServePageState extends State<ServePage> {
     );
   }
 }
+
+String _count(int games) => games == 1 ? '1 game' : '$games games';
 
 Future<bool> _sure(BuildContext context, String text) async {
   final yes = await showDialog<bool>(

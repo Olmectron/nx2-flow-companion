@@ -85,6 +85,18 @@ class AppState extends ChangeNotifier {
   final GameServing serving = GameServing();
   final LoneNetworking network = LoneNetworking();
 
+  List<String> get serveFolders {
+    final one = prefs.get('serveFolder', '');
+    return prefs.get<List<dynamic>>('serveFolders', [if (one.isNotEmpty) one]).whereType<String>().toList();
+  }
+
+  Future<void> setServeFolders(List<String> folders) async {
+    await prefs.set('serveFolder', folders.isEmpty ? '' : folders.first);
+    await prefs.set('serveFolders', folders);
+  }
+
+  bool get serveNested => prefs.get('serveNested', true);
+
   // ---- the companion's own ----
 
   ThemeMode get themeMode => switch (prefs.get('theme', 'system')) {

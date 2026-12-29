@@ -19,7 +19,7 @@ Future<void> main(List<String> args) async {
   }
   String two(int v) => '$v'.padLeft(2, '0');
   final server = GameServer(
-    args[0],
+    [args[0]],
     port: args.length > 2 ? int.parse(args[2]) : kServePort,
     say: (t) {
       final now = DateTime.now();

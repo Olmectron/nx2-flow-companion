@@ -83,7 +83,7 @@ void main() {
     }
     File('${tmp.path}/secret.bin').writeAsStringSync('not under the served folder');
     said.clear();
-    server = GameServer('${tmp.path}/served', port: 0, say: said.add);
+    server = GameServer(['${tmp.path}/served'], port: 0, say: said.add);
     await server.start(['127.0.0.1']);
   });
 
@@ -184,7 +184,7 @@ void main() {
   });
 
   test('the game folders are found as nx2-flow finds them', () {
-    final found = findServedGames('${tmp.path}/served');
+    final found = findServedGames(['${tmp.path}/served']);
     expect(found.map((g) => g.path), ['/Whole Game', '/shelf/Cut Game']);
     expect(found[0].title, 'A Game: Whole');
     expect(found[0].hasCode, true);
@@ -196,7 +196,7 @@ void main() {
   });
 
   test('and found in an isolate of their own, as the window asks', () async {
-    final found = await findServedGamesApart('${tmp.path}/served');
+    final found = await findServedGamesApart(['${tmp.path}/served']);
     expect(found.map((g) => g.title), ['A Game: Whole', 'Cut Game']);
   });
 
@@ -218,7 +218,7 @@ void main() {
     expect(image.readInto(out, 0, 1, 4), true);
     expect(out, [7, 8, 8, 9]);
     image.close();
-    final found = findServedGames('${tmp.path}/files');
+    final found = findServedGames(['${tmp.path}/files']);
     expect(found.map((g) => '${g.path} ${g.file} ${g.imageSize} ${g.parts} ${g.addOn}'), [
       '/One [0100000000010000][v0].nsp NSP 3 1 false',
       '/One [0100000000010800][v65536].NSP NSP 2 1 true',
@@ -226,6 +226,137 @@ void main() {
       '/sub/Three.nup NUP 5 2 false',
       '/sub/Two.xci XCI 1 1 false',
     ]);
+  });
+
+  group('several folders', () {
+    late Directory other;
+    setUp(() async {
+      other = Directory('${tmp.path}/other')..createSync();
+      File('${other.path}/New.nsp').writeAsBytesSync([1, 2, 3]);
+      Directory('${other.path}/Whole Game').createSync();
+      File('${other.path}/Whole Game/romfs.bin').writeAsBytesSync([9, 9]);
+      File('${tmp.path}/served/Same.nsp').writeAsBytesSync([1]);
+      File('${other.path}/Same.nsp').writeAsBytesSync([2, 2]);
+      for (final (k, b) in [(1, 7), (2, 8)]) {
+        File('${tmp.path}/served/Cut.nup.00$k').writeAsBytesSync([b]);
+        File('${other.path}/Cut.nup.00$k').writeAsBytesSync([b, b]);
+      }
+    });
+
+    Future<void> serve({bool nested = true, List<String> more = const []}) async {
+      await server.stop();
+      server = GameServer(
+        ['${tmp.path}/served', other.path, ...more],
+        nested: nested,
+        port: 0,
+        say: said.add,
+      );
+      await server.start(['127.0.0.1']);
+    }
+
+    test('are one to the console, and the same name in two is told apart', () async {
+      await serve();
+      final c = await connect();
+      final (_, _, text) = await c.ask(3, path: '/', body: true);
+      final lines = const LineSplitter().convert(utf8.decode(text));
+      expect(lines, [
+        'F 2 Cut.nup',
+        'F 1 Same.nsp',
+        'D Whole Game',
+        'D shelf',
+        'F 4 Cut (2).nup',
+        'F 3 New.nsp',
+        'F 2 Same (2).nsp',
+        'D Whole Game (2)',
+      ]);
+      for (final l in lines.where((l) => l.startsWith('F '))) {
+        final [_, size, ...name] = l.split(' ');
+        expect((await c.ask(1, path: '/${name.join(' ')}')).$2, int.parse(size), reason: l);
+      }
+      expect((await c.ask(1, path: '/Whole Game/romfs.bin')).$2, image.length);
+      expect((await c.ask(1, path: '/Whole Game (2)/romfs.bin')).$2, 2);
+      expect(utf8.decode((await c.ask(3, path: '/Whole Game (2)', body: true)).$3), 'F 2 romfs.bin\n');
+      for (final path in ['/Whole Game (2)/../../secret.bin', '/../secret.bin']) {
+        expect((await c.ask(1, path: path)).$1, 1, reason: path);
+      }
+      for (final path in ['/Whole Game (3)/romfs.bin', '/New (1).nsp', '/shelf (2)']) {
+        expect((await c.ask(1, path: path)).$1, 2, reason: path);
+      }
+      expect((await c.ask(1, path: '/New (2).nsp')).$2, 3);
+      c.socket.destroy();
+    });
+
+    test('the page finds the games by the paths the console is given', () async {
+      await serve();
+      final found = findServedGames(['${tmp.path}/served', other.path]);
+      expect(found.map((g) => '${g.folder} ${g.path}'), [
+        '0 /Cut.nup',
+        '0 /Same.nsp',
+        '0 /Whole Game',
+        '0 /shelf/Cut Game',
+        '1 /Cut (2).nup',
+        '1 /New.nsp',
+        '1 /Same (2).nsp',
+        '1 /Whole Game (2)',
+      ]);
+      final c = await connect();
+      for (final g in found) {
+        final (status, size, _) = await c.ask(1, path: g.file.isEmpty ? '${g.path}/romfs.bin' : g.path);
+        expect((status, size), (0, g.imageSize), reason: g.path);
+      }
+      c.socket.destroy();
+    });
+
+    test('without their subfolders, only the games right in them', () async {
+      await serve(nested: false);
+      expect(findServedGames(['${tmp.path}/served', other.path], nested: false).map((g) => g.path), [
+        '/Cut.nup',
+        '/Same.nsp',
+        '/Whole Game',
+        '/Cut (2).nup',
+        '/New.nsp',
+        '/Same (2).nsp',
+        '/Whole Game (2)',
+      ]);
+      final c = await connect();
+      final (_, _, text) = await c.ask(3, path: '/', body: true);
+      expect(utf8.decode(text), isNot(contains('shelf')));
+      expect((await c.ask(3, path: '/shelf')).$1, 1);
+      expect((await c.ask(1, path: '/shelf/Cut Game/romfs.bin')).$1, 1);
+      expect((await c.ask(1, path: '/Whole Game/exefs/main.npdm')).$2, 3, reason: 'a game\'s own folders are its own');
+      c.socket.destroy();
+    });
+
+    test('one inside another is there once', () async {
+      final shelf = '${tmp.path}/served/shelf';
+      await serve(more: [shelf, '$shelf/']);
+      expect(server.served.roots.length, 3);
+      final c = await connect();
+      final (_, _, text) = await c.ask(3, path: '/', body: true);
+      expect(utf8.decode(text), allOf(contains('D Cut Game\n'), isNot(contains('D shelf'))));
+      c.socket.destroy();
+      final found = findServedGames(['${tmp.path}/served', shelf]);
+      expect(found.where((g) => g.title == 'Cut Game').map((g) => '${g.folder} ${g.path}'), ['1 /Cut Game']);
+      Directory('$shelf/deep').createSync();
+      File('$shelf/deep/Deep.nsp').writeAsBytesSync([1]);
+      final deep = ServedFolders([for (final f in ['${tmp.path}/served', '$shelf/deep']) Directory(f).resolveSymbolicLinksSync()]);
+      expect(utf8.decode(deep.listing(utf8.encode('/shelf'))!), 'D Cut Game\n');
+      expect(utf8.decode(deep.listing(utf8.encode('/'))!), contains('F 1 Deep.nsp'));
+    });
+
+    test('a game whose own folder is added too is still there', () {
+      final both = ['${tmp.path}/served', '${tmp.path}/served/Whole Game'];
+      expect(findServedGames(both).map((g) => g.path), contains('/Whole Game'));
+      final served = ServedFolders([for (final f in both) Directory(f).resolveSymbolicLinksSync()]);
+      expect(utf8.decode(served.listing(utf8.encode('/'))!), contains('D Whole Game\n'));
+    });
+
+    test('one that isn\'t there is said, and the others served', () async {
+      await serve(more: ['${tmp.path}/gone']);
+      expect(said, contains('${tmp.path}/gone can\'t be read: not served'));
+      expect(server.served.roots.length, 2);
+      expect(() => GameServer(['${tmp.path}/gone']), throwsA(isA<FileSystemException>()));
+    });
   });
 
   test('only addresses of a local network', () {

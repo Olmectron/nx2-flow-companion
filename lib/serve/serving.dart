@@ -58,7 +58,8 @@ class PeerLine {
 
 class GameServing extends ChangeNotifier {
   bool running = false, starting = false;
-  String folder = '';
+  List<String> folders = [];
+  bool nested = true;
   String? problem;
   List<String> listening = [];
   int port = kServePort;
@@ -76,11 +77,17 @@ class GameServing extends ChangeNotifier {
   int _lastBytes = 0;
   DateTime _lastAt = DateTime.now();
 
-  Future<void> start(String folder, List<String> addresses, {int port = kServePort}) async {
+  Future<void> start(
+    List<String> folders,
+    List<String> addresses, {
+    bool nested = true,
+    int port = kServePort,
+  }) async {
     if (running || starting) return;
     starting = true;
     problem = null;
-    this.folder = folder;
+    this.folders = folders;
+    this.nested = nested;
     connections = reads = bytes = _lastBytes = 0;
     rate = 0;
     peers = [];
@@ -123,7 +130,7 @@ class GameServing extends ChangeNotifier {
       notifyListeners();
     });
     try {
-      _isolate = await Isolate.spawn(_serveMain, [events.sendPort, folder, addresses, port], errorsAreFatal: true);
+      _isolate = await Isolate.spawn(_serveMain, [events.sendPort, folders, addresses, port, nested], errorsAreFatal: true);
       _isolate!.addOnExitListener(events.sendPort, response: const {'stopped': true});
     } catch (e) {
       problem = 'the server couldn\'t be started ($e)';
@@ -163,17 +170,22 @@ class GameServing extends ChangeNotifier {
   }
 }
 
-/// The server's isolate: [to, folder, addresses, port].
+/// The server's isolate: [to, folders, addresses, port, nested].
 Future<void> _serveMain(List<Object?> args) async {
   final to = args[0] as SendPort;
   final control = ReceivePort();
   to.send({'control': control.sendPort});
   final GameServer server;
   try {
-    server = GameServer(args[1] as String, port: args[3] as int, say: (t) => to.send({'log': t}));
+    server = GameServer(
+      (args[1] as List).cast<String>(),
+      nested: args[4] as bool,
+      port: args[3] as int,
+      say: (t) => to.send({'log': t}),
+    );
     await server.start((args[2] as List).cast<String>());
   } catch (e) {
-    to.send({'failed': e is FileSystemException ? 'the folder can\'t be read (${e.message})' : 'it can\'t listen: $e'});
+    to.send({'failed': e is FileSystemException ? 'no folder of these can be read (${e.message})' : 'it can\'t listen: $e'});
     control.close();
     return;
   }
