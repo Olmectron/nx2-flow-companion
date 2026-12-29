@@ -8,10 +8,12 @@ Future<void> showCompanionSettings(BuildContext context) async {
   var hidden = true;
   var mode = s.themeMode;
   var autoSend = s.queue.autoSend;
+  var autoServe = s.autoServe;
   await showDialog<void>(
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, setState) => AlertDialog(
+        scrollable: true,
         title: const Text('Companion settings'),
         content: SizedBox(
           width: 480,
@@ -51,6 +53,12 @@ Future<void> showCompanionSettings(BuildContext context) async {
                 value: autoSend,
                 onChanged: (v) => setState(() => autoSend = v),
               ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Auto serve on start'),
+                value: autoServe,
+                onChanged: (v) => setState(() => autoServe = v),
+              ),
             ],
           ),
         ),
@@ -62,6 +70,7 @@ Future<void> showCompanionSettings(BuildContext context) async {
               await s.setThemeMode(mode);
               s.queue.autoSend = autoSend;
               await s.prefs.set('autoSend', autoSend);
+              await s.prefs.set('autoServe', autoServe);
               if (context.mounted) Navigator.pop(context);
             },
             child: const Text('Save'),

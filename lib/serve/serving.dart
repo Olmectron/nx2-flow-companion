@@ -42,6 +42,20 @@ Future<List<LocalNet>> localNets() async {
   return out;
 }
 
+List<LocalNet> likelyNets(List<LocalNet> nets) {
+  final cabled = nets.where((n) => !n.wireless && !n.inner).toList();
+  return cabled.isNotEmpty ? cabled : nets.where((n) => !n.inner).toList();
+}
+
+(List<LocalNet>, bool) netsAgain(List<LocalNet> nets, List<String> adapters) {
+  if (adapters.isEmpty) {
+    final likely = likelyNets(nets);
+    return (likely, likely.any((n) => !n.wireless));
+  }
+  final again = nets.where((n) => adapters.contains(n.adapter)).toList();
+  return (again, adapters.every((a) => again.any((n) => n.adapter == a)));
+}
+
 void _keep(List<String> log, String text) {
   final now = DateTime.now();
   String two(int v) => '$v'.padLeft(2, '0');
@@ -60,6 +74,8 @@ class GameServing extends ChangeNotifier {
   bool running = false, starting = false;
   String folder = '';
   String? problem;
+
+  String? waiting;
   List<String> listening = [];
   int port = kServePort;
   int connections = 0, reads = 0, bytes = 0;
@@ -79,7 +95,7 @@ class GameServing extends ChangeNotifier {
   Future<void> start(String folder, List<String> addresses, {int port = kServePort}) async {
     if (running || starting) return;
     starting = true;
-    problem = null;
+    problem = waiting = null;
     this.folder = folder;
     connections = reads = bytes = _lastBytes = 0;
     rate = 0;
@@ -132,6 +148,19 @@ class GameServing extends ChangeNotifier {
       return;
     }
     await started.future;
+  }
+
+  void waitFor(String? what) {
+    if (waiting == what) return;
+    waiting = what;
+    notifyListeners();
+  }
+
+  void gaveUp(String why) {
+    waiting = null;
+    problem = why;
+    _keep(log, why);
+    notifyListeners();
   }
 
   void _ended() {

@@ -25,6 +25,7 @@ class _ServePageState extends State<ServePage> {
   bool looking = false;
   String? lone;
   bool _began = false;
+  GameServing? _serving;
 
   @override
   void didChangeDependencies() {
@@ -34,16 +35,27 @@ class _ServePageState extends State<ServePage> {
     final s = AppScope.read(context);
     folder.text = s.serving.running ? s.serving.folder : s.prefs.get('serveFolder', '');
     lone = s.prefs.get('loneAddress', '');
-    if (s.serving.running) {
-      ticked.addAll(s.serving.listening);
-      chose = true;
-    }
+    _serving = s.serving..addListener(_served);
+    _served();
     _findNets();
     _findGames();
   }
 
+  void _served() {
+    final on = _serving!.listening;
+    if (!_serving!.running || (ticked.length == on.length && ticked.containsAll(on))) return;
+    setState(() {
+      chose = true;
+      ticked
+        ..clear()
+        ..addAll(on);
+    });
+    if (!on.every((a) => nets.any((n) => n.address == a))) _findNets();
+  }
+
   @override
   void dispose() {
+    _serving?.removeListener(_served);
     folder.dispose();
     super.dispose();
   }
@@ -54,11 +66,9 @@ class _ServePageState extends State<ServePage> {
     setState(() {
       nets = found;
       if (!chose) {
-        // the cabled ones; the wireless ones only when there is no other
         ticked
           ..clear()
-          ..addAll(found.where((n) => !n.wireless && !n.inner).map((n) => n.address));
-        if (ticked.isEmpty) ticked.addAll(found.where((n) => !n.inner).map((n) => n.address));
+          ..addAll(likelyNets(found).map((n) => n.address));
       }
       final cabled = found.where((n) => !n.wireless && !n.inner).toList();
       if (!found.any((n) => n.address == lone)) lone = cabled.isEmpty ? null : cabled.first.address;
@@ -103,6 +113,10 @@ class _ServePageState extends State<ServePage> {
       return;
     }
     await s.prefs.set('serveFolder', at);
+    await s.prefs.set('serveAdapters', [
+      for (final n in nets)
+        if (ticked.contains(n.address)) n.adapter,
+    ]);
     await s.serving.start(at, [
       for (final n in nets)
         if (ticked.contains(n.address)) n.address,
@@ -311,6 +325,8 @@ class _ServePageState extends State<ServePage> {
                   child: Text(
                     serving.running
                         ? 'Serving on ${serving.listening.map((a) => '$a:${serving.port}').join(', ')}'
+                        : serving.waiting != null
+                        ? 'Waiting for ${serving.waiting}'
                         : serving.problem ?? 'Not serving',
                     style: t.textTheme.bodyMedium?.copyWith(
                       color: !serving.running && serving.problem != null ? t.colorScheme.error : null,
