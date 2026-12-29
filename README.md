@@ -67,12 +67,12 @@ needs internet access:
   unpacking with nx2-flow 0.8.0: its game loader plays NSP and XCI files as they are. On a FAT32 card a `romfs.bin` of 4 GB or more goes in parts (`romfs.bin/00`, `01`, ...), which
   kaiHEN reads as the one file (not tried on a FAT32 card yet). Not read: sparse RomFS, NCA2, and
   tickets tied to one console, as in the menu.
-- **Serve games** (0.6.0, highly experimental, at your own risk): a folder of games on this computer served to the console
-  over the local network, for nx2-flow's "Games from: PC": the games stay on the computer and are read from it as they play.
+- **Serve games** (0.6.0, highly experimental, at your own risk): folders of games on this computer served to the console
+  over the local network, with or without their subfolders, for nx2-flow's "Games from: PC": the games stay on the computer and are read from it as they play.
   NSP, XCI and NUP files as they are with the game loader (0.7.0, with nx2-flow 0.8.0); game folders through LayeredFS too, which
   needs the nx2 fork's kaiHEN files; see
   [Games from a PC](https://github.com/Olmectron/nx2-flow/blob/main/docs/wiki/Games-from-a-PC.md). A network cable is
-  advised; Wi-Fi works, with the risks the page tells of. The server only reads, only under that folder, and only answers addresses of a local
+  advised; Wi-Fi works, with the risks the page tells of. The server only reads, only under those folders, and only answers addresses of a local
   network. For a cable that goes straight from the computer to the console, the page also runs a network of the two
   alone (the console's address and its connection test, answered by the computer), which never shares the internet
   with the console; it only starts on an adapter whose address was set by hand and that has no gateway.

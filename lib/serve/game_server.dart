@@ -10,7 +10,7 @@
 //             "F size name" (an image kept as a folder of parts 00, 01, ... is a file).
 //   UDP, the same port: "NXN1?" asked of the network is answered "NXN1!" and the port, so that nobody types an address.
 //
-// It only reads, only under the folder it is given, and only answers addresses of a local network. No Flutter here: the
+// It only reads, only under the folders it is given, and only answers addresses of a local network. No Flutter here: the
 // window runs it in an isolate of its own (serving.dart), tool/serve_games.dart from a terminal.
 
 import 'dart:async';
@@ -57,8 +57,7 @@ List<String> partNames(String folder) {
 
 final _device = RegExp(r'^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$', caseSensitive: false);
 
-/// The file or folder that a request's path names, or null when it is not one under [root] (which is resolved already).
-String? resolveServed(String root, List<int> path) {
+List<String>? _namesIn(List<int> path) {
   final String text;
   try {
     text = utf8.decode(path);
@@ -71,7 +70,10 @@ String? resolveServed(String root, List<int> path) {
     if (n == '.' || n == '..' || n.contains(RegExp(r'[\\:\x00-\x1f]')) || n.endsWith('.') || n.endsWith(' ')) return null;
     if (_device.hasMatch(n)) return null;
   }
-  if (names.isEmpty) return root;
+  return names;
+}
+
+String? _under(String root, List<String> names) {
   var full = p.joinAll([root, ...names]);
   try {
     // (a link in the folder may not lead out of it; what isn't there is told of as not found by who opens it)
@@ -97,8 +99,17 @@ List<String> cutPartsOf(String whole) {
 }
 
 /// A folder's entries as the reply to List has them.
-Uint8List listingOf(String folder) {
-  final lines = <String>[];
+Uint8List listingOf(String folder) => _listing(_entriesOf(folder));
+
+typedef _Entry = (String name, int? size);
+
+Uint8List _listing(List<_Entry> entries) {
+  final lines = [for (final (name, size) in entries) size == null ? 'D $name' : 'F $size $name'];
+  return lines.isEmpty ? Uint8List(0) : utf8.encode('${lines.join('\n')}\n');
+}
+
+List<_Entry> _entriesOf(String folder) {
+  final out = <_Entry>[];
   final entries = Directory(folder).listSync(followLinks: true)..sort((a, b) => a.path.compareTo(b.path));
   for (final e in entries) {
     final name = p.basename(e.path);
@@ -107,23 +118,102 @@ Uint8List listingOf(String folder) {
       final parts = partNames(e.path);
       if (parts.isNotEmpty) {
         final size = parts.fold<int>(0, (a, n) => a + File(p.join(e.path, n)).lengthSync());
-        lines.add('F $size $name');
+        out.add((name, size));
       } else {
-        lines.add('D $name');
+        out.add((name, null));
       }
     } else if (e is File) {
       final cut = _cutName.firstMatch(name);
       if (cut != null && cut.group(2) != '000') {
         if (cut.group(2) != '001') continue;
         final size = cutPartsOf(p.join(folder, cut.group(1)!)).fold<int>(0, (a, f) => a + File(f).lengthSync());
-        lines.add('F $size ${cut.group(1)}');
+        out.add((cut.group(1)!, size));
         continue;
       }
-      lines.add('F ${e.lengthSync()} $name');
+      out.add((name, e.lengthSync()));
     }
   }
-  return lines.isEmpty ? Uint8List(0) : utf8.encode('${lines.join('\n')}\n');
+  return out;
 }
+
+bool isGameFolder(String folder) {
+  final romfs = p.join(folder, 'romfs.bin');
+  return File(romfs).existsSync() || partNames(romfs).isNotEmpty;
+}
+
+bool _has(String folder, String name) {
+  final at = p.join(folder, name);
+  return FileSystemEntity.typeSync(at) != FileSystemEntityType.notFound || cutPartsOf(at).isNotEmpty;
+}
+
+class ServedFolders {
+  ServedFolders(this.roots, {this.nested = true});
+
+  final List<String> roots;
+  final bool nested;
+
+  bool isApart(String full) => roots.any((r) => p.equals(r, full)) && !isGameFolder(full);
+
+  String nameOf(int k, String name) {
+    if (!roots.take(k).any((r) => _has(r, name))) return name;
+    final at = _gameFile.firstMatch(name)?.start ?? name.length;
+    return '${name.substring(0, at)} (${k + 1})${name.substring(at)}';
+  }
+
+  (String, String)? _whose(String name) {
+    for (final r in roots) {
+      if (_has(r, name)) return (r, name);
+    }
+    final m = _numbered.firstMatch(name);
+    final k = m == null ? 0 : int.parse(m.group(2)!);
+    if (k < 2 || k > roots.length) return null;
+    final own = '${m!.group(1)}${m.group(3) ?? ''}';
+    return _has(roots[k - 1], own) ? (roots[k - 1], own) : null;
+  }
+
+  bool _shown(String full) =>
+      nested || !Directory(full).existsSync() || partNames(full).isNotEmpty || isGameFolder(full);
+
+  String? resolve(List<int> path) {
+    final names = _namesIn(path);
+    if (names == null || names.isEmpty) return null;
+    final (root, own) = _whose(names.first) ?? (roots.first, names.first);
+    if (!_shown(p.join(root, own))) return null;
+    return _under(root, [own, ...names.skip(1)]);
+  }
+
+  Uint8List? listing(List<int> path) {
+    final names = _namesIn(path);
+    if (names == null) throw const FormatException('not a path that is served');
+    if (names.isNotEmpty) {
+      final full = resolve(path);
+      if (full == null) throw const FormatException('not a path that is served');
+      if (!Directory(full).existsSync()) return null;
+      return _listing([
+        for (final e in _entriesOf(full))
+          if (e.$2 != null || !isApart(p.join(full, e.$1))) e,
+      ]);
+    }
+    final all = <_Entry>[], taken = <String>{};
+    for (final (k, root) in roots.indexed) {
+      final List<_Entry> entries;
+      try {
+        entries = _entriesOf(root);
+      } on FileSystemException {
+        if (roots.length == 1) rethrow;
+        continue;
+      }
+      for (final (name, size) in entries) {
+        if (size == null && (isApart(p.join(root, name)) || !_shown(p.join(root, name)))) continue;
+        final as = nameOf(k, name);
+        if (taken.add(as)) all.add((as, size));
+      }
+    }
+    return _listing(all);
+  }
+}
+
+final _numbered = RegExp(r'^(.+) \((\d{1,3})\)(\.(?:nsp|xci|nup))?$', caseSensitive: false);
 
 /// A file, or a folder of parts read as one file.
 class ServedImage {
@@ -231,11 +321,24 @@ class ServedPeer {
 }
 
 class GameServer {
-  GameServer(String folder, {this.port = kServePort, void Function(String text)? say})
-    : root = Directory(folder).resolveSymbolicLinksSync(),
-      _say = say ?? ((_) {});
+  GameServer(List<String> folders, {bool nested = true, this.port = kServePort, void Function(String text)? say})
+    : _say = say ?? ((_) {}) {
+    final roots = <String>[];
+    FileSystemException? last;
+    for (final f in folders) {
+      try {
+        final root = Directory(f).resolveSymbolicLinksSync();
+        if (!roots.any((r) => p.equals(r, root))) roots.add(root);
+      } on FileSystemException catch (e) {
+        last = e;
+        _say('$f can\'t be read: not served');
+      }
+    }
+    if (roots.isEmpty) throw last ?? const FileSystemException('no folder to serve');
+    served = ServedFolders(roots, nested: nested);
+  }
 
-  final String root;
+  late final ServedFolders served;
 
   /// The port asked for; once started, the one it listens on (0 asks for any, in the tests).
   int port;
@@ -290,7 +393,7 @@ class GameServer {
     if (_servers.isEmpty) {
       throw last ?? const SocketException('no address of a local network to listen on');
     }
-    _say('serving $root on ${listening.map((a) => '$a:$port').join(', ')}');
+    _say('serving ${served.roots.join(', ')} on ${listening.map((a) => '$a:$port').join(', ')}');
   }
 
   Future<void> stop() async {
@@ -351,14 +454,14 @@ class GameServer {
           if (size > _maxPath) break;
           final path = await reader.take(size);
           if (path == null) break;
-          final full = resolveServed(root, path);
           final said = utf8.decode(path, allowMalformed: true);
-          if (full == null) {
-            await reply(_badRequest);
-          } else if (operation == _list) {
+          if (operation == _list) {
             Uint8List? text;
             try {
-              if (Directory(full).existsSync()) text = listingOf(full);
+              text = served.listing(path);
+            } on FormatException {
+              await reply(_badRequest);
+              continue;
             } on FileSystemException {
               text = null;
             }
@@ -369,6 +472,11 @@ class GameServer {
               await reply(0, text.length, out);
             }
           } else {
+            final full = served.resolve(path);
+            if (full == null) {
+              await reply(_badRequest);
+              continue;
+            }
             image?.close();
             image = null;
             try {
@@ -432,13 +540,15 @@ class GameServer {
 class ServedGame {
   ServedGame(this.path, this.title, this.imageSize, this.parts, this.hasCode, {this.file = '', this.addOn = false});
 
+  int folder = 0;
+
   /// What kind of file it is ("NSP", "XCI", "NUP"). Empty: a game folder.
   final String file;
 
   /// A file whose name says it is an update or a DLC: it goes with a game, and isn't one.
   final bool addOn;
 
-  /// Under the served folder, with '/' between its names.
+  /// As the console asks for it (see [ServedFolders]), with '/' between its names.
   final String path;
   final String title;
   final int imageSize;
@@ -469,11 +579,15 @@ ServedGame? _servedFile(String under, int size, int parts) {
 
 /// findServedGames in an isolate of its own. (Here, and not where it is asked for: what the isolate is given must hold
 /// the folder's name and nothing of the window.)
-Future<List<ServedGame>> findServedGamesApart(String folder) => Isolate.run(() => findServedGames(folder));
+Future<List<ServedGame>> findServedGamesApart(List<String> folders, {bool nested = true}) =>
+    Isolate.run(() => findServedGames(folders, nested: nested));
 
-/// The games under [folder] (work for an isolate: it reads the disk).
-List<ServedGame> findServedGames(String folder) {
+/// The games in [folders], as far down as nx2-flow looks (work for an isolate: it reads the disk).
+List<ServedGame> findServedGames(List<String> folders, {bool nested = true}) {
   final found = <ServedGame>[];
+  final served = ServedFolders(folders, nested: nested);
+  var k = 0;
+  String shownAs(String under, String name) => '$under/${under.isEmpty ? served.nameOf(k, name) : name}';
   void look(String dir, String under, int depth) {
     if (found.length >= 300) return;
     final List<FileSystemEntity> list;
@@ -510,14 +624,14 @@ List<ServedGame> findServedGames(String folder) {
       if (cut?.group(2) == '001') {
         final parts = cutPartsOf(p.join(dir, cut!.group(1)!));
         final size = parts.fold<int>(0, (a, f) => a + File(f).lengthSync());
-        final game = _servedFile('$under/${cut.group(1)}', size, parts.length);
+        final game = _servedFile(shownAs(under, cut.group(1)!), size, parts.length);
         if (game != null) found.add(game);
       }
       if (!_gameFile.hasMatch(name)) continue;
       try {
         final parts = e is Directory ? partNames(e.path) : const <String>[];
         final size = e is File ? e.lengthSync() : parts.fold<int>(0, (a, n) => a + File(p.join(e.path, n)).lengthSync());
-        final game = size > 0 ? _servedFile('$under/$name', size, e is File ? 1 : parts.length) : null;
+        final game = size > 0 ? _servedFile(shownAs(under, name), size, e is File ? 1 : parts.length) : null;
         if (game != null) found.add(game);
       } on FileSystemException {
         continue;
@@ -527,11 +641,18 @@ List<ServedGame> findServedGames(String folder) {
     for (final e in list) {
       final name = p.basename(e.path);
       if (e is Directory && !name.startsWith('.') && name != 'System Volume Information') {
-        look(e.path, '$under/$name', depth + 1);
+        if (served.isApart(e.path) || (depth == 0 && !nested && !isGameFolder(e.path))) continue;
+        look(e.path, shownAs(under, name), depth + 1);
       }
     }
   }
 
-  look(folder, '', 0);
+  for (; k < folders.length; k++) {
+    final before = found.length;
+    look(folders[k], '', 0);
+    for (final g in found.skip(before)) {
+      g.folder = k;
+    }
+  }
   return found;
 }
